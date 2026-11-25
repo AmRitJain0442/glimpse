@@ -105,7 +105,7 @@ hr {{ border: 0; border-top: 1px solid var(--tint); margin: 18px 0; }}
 </style></head><body>
 <section class="cover">
   {banner}
-  <div class="kicker">PRODUCT REQUIREMENTS DOCUMENT · v1.0</div>
+  <div class="kicker">PRODUCT REQUIREMENTS DOCUMENT · v1.1</div>
   <h1>Glimpse</h1>
   <p class="sub">A voice-first assistant for people who can't see the screen. It sees, writes and does, and never moves a rupee you didn't hear first.</p>
   {cover_html}
