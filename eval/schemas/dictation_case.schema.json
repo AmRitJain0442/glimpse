@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:glimpse:dictation_case",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "language": {
+      "enum": [
+        "en",
+        "hi",
+        "hinglish"
+      ]
+    },
+    "scenario": {
+      "enum": [
+        "do",
+        "compose"
+      ]
+    },
+    "referenceText": {
+      "type": "string",
+      "minLength": 1
+    },
+    "spokenText": {
+      "type": "string",
+      "minLength": 1
+    },
+    "contextHints": {
+      "type": "object",
+      "properties": {
+        "contacts": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "dictionary": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "contacts",
+        "dictionary"
+      ],
+      "additionalProperties": false
+    },
+    "referenceTaskSpec": {
+      "$ref": "urn:glimpse:taskspec#/$defs/partial"
+    }
+  },
+  "required": [
+    "id",
+    "language",
+    "scenario",
+    "referenceText",
+    "contextHints"
+  ],
+  "additionalProperties": false
+}
