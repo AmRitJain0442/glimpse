@@ -15,11 +15,14 @@ import ai.glimpse.ui.theme.Glimpse
 import ai.glimpse.ui.theme.GlimpseMotion
 import ai.glimpse.ui.theme.GlimpseTheme
 import android.Manifest
+import android.graphics.Color as AndroidColor
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -36,6 +39,13 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
@@ -79,12 +89,20 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
 
         val app = application as GlimpseApplication
 
         setContent {
             val themeMode by app.themePreferences.mode.collectAsState()
-            GlimpseTheme(darkTheme = themeMode.isDark(isSystemInDarkTheme())) {
+            val darkTheme = themeMode.isDark(isSystemInDarkTheme())
+            // Transparent bars; icon colour follows the in-app theme, not just the system's.
+            DisposableEffect(darkTheme) {
+                val style = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT) { darkTheme }
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+                onDispose { }
+            }
+            GlimpseTheme(darkTheme = darkTheme) {
                 GlimpseAppShell(
                     apiKeyStore = app.apiKeyStore,
                     accessibilityPreferences = app.accessibilityPreferences,
@@ -190,7 +208,13 @@ private fun GlimpseAppShell(
             targetState = selectedTab,
             transitionSpec = { sharedAxisX(reducedMotion) },
             label = "tab",
-            modifier = Modifier.padding(innerPadding),
+            // Content sits between the status bar and the NavigationBar (never under
+            // either), clears a landscape display cutout, and lifts above the keyboard.
+            modifier = Modifier
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                .imePadding(),
         ) { tab ->
             Box(Modifier.fillMaxSize()) {
                 saveableStateHolder.SaveableStateProvider(tab.name) {
