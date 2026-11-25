@@ -7,10 +7,12 @@ import ai.glimpse.audit.AuditLog
 import ai.glimpse.audit.FileAuditStorage
 import ai.glimpse.data.ApiKeySettings
 import ai.glimpse.data.ApiKeyStore
+import ai.glimpse.data.SpeechProfileStore
 import ai.glimpse.intent.GeminiCleanupProvider
 import ai.glimpse.intent.OnDeviceSpeechProvider
 import ai.glimpse.intent.ProviderRouter
 import ai.glimpse.intent.ProviderRouterConfig
+import ai.glimpse.intent.SpeechProfile
 import ai.glimpse.intent.WisprFlowProvider
 import ai.glimpse.llm.GeminiRestClient
 import ai.glimpse.llm.LlmClient
@@ -21,6 +23,7 @@ import ai.glimpse.security.KeystoreAesGcmCipher
 import ai.glimpse.speech.AndroidOnDeviceSpeechRecognizer
 import android.app.Application
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collectLatest
@@ -32,6 +35,9 @@ class GlimpseApplication : Application(), GlimpseA11yDependenciesProvider {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     lateinit var apiKeyStore: ApiKeyStore
+        private set
+
+    lateinit var speechProfileStore: SpeechProfileStore
         private set
 
     lateinit var accessibilityPreferences: AccessibilityPreferences
@@ -54,6 +60,7 @@ class GlimpseApplication : Application(), GlimpseA11yDependenciesProvider {
     override fun onCreate() {
         super.onCreate()
         apiKeyStore = ApiKeyStore(this)
+        speechProfileStore = SpeechProfileStore(this)
         accessibilityPreferences = AccessibilityPreferences(this)
         speechRecognizer = AndroidOnDeviceSpeechRecognizer(this)
         auditLog = AuditLog(
@@ -90,7 +97,7 @@ class GlimpseApplication : Application(), GlimpseA11yDependenciesProvider {
                 if (currentSettings.hasGeminiKey) {
                     add(
                         GeminiCleanupProvider(
-                            rawTranscriber = { audio, langs -> speechRecognizer.recognize(audio, langs) },
+                            rawTranscriber = speechRecognizer,
                             llmClient = llmClient,
                             modelConfig = modelConfig,
                         ),
@@ -107,6 +114,15 @@ class GlimpseApplication : Application(), GlimpseA11yDependenciesProvider {
             return ProviderRouter(
                 providers = providers,
                 config = ProviderRouterConfig.forShortVoiceCommands(),
+                speechProfile = {
+                    try {
+                        speechProfileStore.load()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        SpeechProfile()
+                    }
+                },
             )
         }
     }

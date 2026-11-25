@@ -175,7 +175,8 @@ class WisprFlowProvider(
                     put("type", mapAppType(ctx.appType))
                 })
                 put("dictionary_context", buildJsonArray {
-                    ctx.dictionaryTerms.forEach { add(JsonPrimitive(it)) }
+                    val profileTerms = ctx.speechProfile.takeIf { it.useCloudContext }?.biasingTerms().orEmpty()
+                    (profileTerms + ctx.dictionaryTerms).distinct().forEach { add(JsonPrimitive(it)) }
                 })
                 if (!ctx.userIdentifier.isNullOrBlank()) {
                     put("user_identifier", ctx.userIdentifier)

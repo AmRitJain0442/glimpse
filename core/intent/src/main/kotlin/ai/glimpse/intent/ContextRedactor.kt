@@ -27,6 +27,7 @@ object ContextRedactor {
             screenshot = null,
             textbox = null,
             conversation = null,
+            speechProfile = SpeechProfile(),
             sensitivity = if (ctx.sensitivity == ScreenSensitivity.NORMAL) {
                 ScreenSensitivity.BANKING
             } else {

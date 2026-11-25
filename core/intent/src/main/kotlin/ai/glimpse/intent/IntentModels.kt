@@ -1,5 +1,7 @@
 package ai.glimpse.intent
 
+import ai.glimpse.policy.SpeechReadback
+
 enum class AppType {
     EMAIL,
     AI,
@@ -97,6 +99,7 @@ data class IntentContext(
     val screenshot: ScreenshotContext? = null,
     val sensitivity: ScreenSensitivity = ScreenSensitivity.NORMAL,
     val userIdentifier: String? = null,
+    val speechProfile: SpeechProfile = SpeechProfile(),
 )
 
 enum class IntentProviderId {
@@ -112,6 +115,8 @@ data class IntentResult(
     val latencyMs: Long = 0L,
     val rawText: String? = null,
     val isOffline: Boolean = false,
+    val speechReadback: SpeechReadback? = null,
+    val lowConfidence: Boolean = false,
 )
 
 interface IntentInputProvider {

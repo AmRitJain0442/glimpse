@@ -99,6 +99,7 @@ class PolicyEngine {
                 phrase = "confirm",
                 reasonCode = PolicyReasonCode.SPEND,
                 message = "Explicit confirmation required before spending",
+                speechReadback = context.speechReadback?.render(context.language),
             )
             ActionTier.T3 -> PolicyDecision.RequireConfirmation(
                 phrase = "confirm",
@@ -106,6 +107,7 @@ class PolicyEngine {
                 secondPhrase = "yes, proceed",
                 reasonCode = PolicyReasonCode.IRREVERSIBLE,
                 message = "Explicit confirmation with 5-second cooling pause required for irreversible action",
+                speechReadback = context.speechReadback?.render(context.language),
             )
             ActionTier.T4 -> error("Unreachable: T4 handled above")
         }

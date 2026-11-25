@@ -268,13 +268,19 @@ class GlimpseServiceController(
             }
 
             val result = routed.result
-            val command = commandRouter.route(result.cleanText)
+            // Preserve a direct stop/repeat command before consulting learned corrections.
+            val originalCommand = result.speechReadback?.heard?.let(commandRouter::route)
+            val command = when (originalCommand) {
+                VoiceCommand.Stop, VoiceCommand.Repeat -> originalCommand
+                else -> commandRouter.route(result.cleanText)
+            }
             executeVoiceCommand(
                 command = command,
                 providerName = result.provider.name.lowercase(),
                 latencyMs = result.latencyMs,
                 snapshot = snapshot,
                 isSensitiveScreen = privacy.isSensitive,
+                readback = result.speechReadback?.render(),
             )
         }
     }
@@ -285,6 +291,7 @@ class GlimpseServiceController(
         latencyMs: Long,
         snapshot: CurrentScreenSnapshot?,
         isSensitiveScreen: Boolean,
+        readback: String?,
     ) {
         when (command) {
             VoiceCommand.Stop -> {
@@ -318,7 +325,7 @@ class GlimpseServiceController(
                         appDisplayName = snapshot?.appDisplayName,
                     ),
                 )
-                speechOutput.speak(summary.spokenSummary, priority = SpeechPriority.ANSWER)
+                speechOutput.speak(listOfNotNull(readback, summary.spokenSummary).joinToString(" "), priority = SpeechPriority.ANSWER)
                 auditLogger.logScreenSummary(
                     packageName = snapshot?.packageName.orEmpty(),
                     screenshotSent = summary.screenshotSent,
@@ -345,24 +352,24 @@ class GlimpseServiceController(
                         windowTitle = snapshot?.windowTitle,
                     ),
                 )
-                speechOutput.speak(findResult.spokenReply, priority = SpeechPriority.ANSWER)
+                speechOutput.speak(listOfNotNull(readback, findResult.spokenReply).joinToString(" "), priority = SpeechPriority.ANSWER)
                 auditLogger.logVoiceCommand(
                     command = "where_is",
                     provider = providerName,
                     latencyMs = latencyMs,
                     packageName = snapshot?.packageName,
-                    targetQuery = command.targetQuery,
+                    targetQuery = command.targetQuery.takeIf { readback == null },
                     isSensitiveScreen = isSensitiveScreen,
                 )
             }
             is VoiceCommand.Unsupported -> {
-                speechOutput.speak(command.spokenReply, priority = SpeechPriority.ANSWER)
+                speechOutput.speak(listOfNotNull(readback, command.spokenReply).joinToString(" "), priority = SpeechPriority.ANSWER)
                 auditLogger.logVoiceCommand(
                     command = "unsupported",
                     provider = providerName,
                     latencyMs = latencyMs,
                     packageName = snapshot?.packageName,
-                    targetQuery = command.rawUtterance,
+                    targetQuery = command.rawUtterance.takeIf { readback == null },
                     isSensitiveScreen = isSensitiveScreen,
                 )
             }
