@@ -125,6 +125,18 @@
   width: calc(41 * var(--pitch-max));
 }
 
+/* Phones: the hero repeats the wordmark right below, so the header keeps
+   only the mark. The link text ("Glimpse") stays for assistive tech. */
+@media (width < 36rem) {
+  .brand__word {
+    width: auto;
+  }
+
+  .brand__word .dot-text {
+    display: none;
+  }
+}
+
 .site-tools {
   display: flex;
   align-items: center;
