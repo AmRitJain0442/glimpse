@@ -191,6 +191,31 @@ class GlimpseServiceControllerTest {
     }
 
     @Test
+    fun `volume up during a held volume down cancels PTT and passes both keys through`() = runTest {
+        val (controller, tts, volume) = buildController(this)
+
+        assertTrue(controller.onVolumeDownEvent(isDown = true, isUp = false, repeatCount = 0, eventTimeMs = 1_000L))
+        advanceTimeBy(450L) // listening has started
+        // User adds volume-up for the system accessibility shortcut: never consumed.
+        assertFalse(controller.onVolumeUpEvent(isDown = true, isUp = false))
+        // While volume-up is held, volume-down is no longer intercepted.
+        assertFalse(controller.onVolumeDownEvent(isDown = true, isUp = false, repeatCount = 1, eventTimeMs = 2_000L))
+        assertFalse(controller.onVolumeDownEvent(isDown = false, isUp = true, repeatCount = 0, eventTimeMs = 3_000L))
+        assertFalse(controller.onVolumeUpEvent(isDown = false, isUp = true))
+        advanceUntilIdle()
+
+        // Nothing was submitted or spoken, and no stray volume change was replayed.
+        assertTrue(tts.spoken.isEmpty())
+        assertEquals(0, volume.adjustCount)
+
+        // After volume-up is released, push-to-talk works normally again.
+        assertTrue(controller.onVolumeDownEvent(isDown = true, isUp = false, repeatCount = 0, eventTimeMs = 4_000L))
+        advanceTimeBy(150L)
+        assertTrue(controller.onVolumeDownEvent(isDown = false, isUp = true, repeatCount = 0, eventTimeMs = 4_150L))
+        assertEquals(1, volume.adjustCount)
+    }
+
+    @Test
     fun `short volume down press replays hardware volume adjustment`() = runTest {
         val (controller, _, volume) = buildController(this)
 

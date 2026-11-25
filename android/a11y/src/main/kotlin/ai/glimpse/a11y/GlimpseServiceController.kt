@@ -67,13 +67,41 @@ class GlimpseServiceController(
     private var timeoutJob: Job? = null
     private var activeVoiceCommandJob: Job? = null
 
+    @Volatile
+    private var volumeUpHeld = false
+
+    /**
+     * Volume-up is never consumed. If it goes down while volume-down is held, the user is
+     * reaching for the system "hold both volume keys" accessibility shortcut (which toggles
+     * TalkBack). Glimpse must never get in the way of that, so any push-to-talk press or
+     * capture in progress is cancelled silently, and volume-down passes straight through
+     * until volume-up is released.
+     */
+    fun onVolumeUpEvent(isDown: Boolean, isUp: Boolean): Boolean {
+        if (isDown) {
+            volumeUpHeld = true
+            synchronized(stateLock) {
+                timeoutJob?.cancel()
+                timeoutJob = null
+                pttStateMachine.reset()
+            }
+            if (audioCapture.isCapturing) {
+                audioCapture.cancelCapture()
+                speechOutput.onMicClosed()
+            }
+        } else if (isUp) {
+            volumeUpHeld = false
+        }
+        return false
+    }
+
     fun onVolumeDownEvent(
         isDown: Boolean,
         isUp: Boolean,
         repeatCount: Int,
         eventTimeMs: Long,
     ): Boolean {
-        if (!isPttEnabled()) {
+        if (!isPttEnabled() || volumeUpHeld) {
             return false
         }
         if (isDown) {

@@ -171,6 +171,13 @@ class GlimpseAccessibilityService : AccessibilityService() {
 
     override fun onKeyEvent(event: KeyEvent?): Boolean {
         if (event == null || !::controller.isInitialized) return false
+        if (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP) {
+            // Observed but never consumed: protects the volume-key accessibility shortcut.
+            return controller.onVolumeUpEvent(
+                isDown = event.action == KeyEvent.ACTION_DOWN,
+                isUp = event.action == KeyEvent.ACTION_UP,
+            )
+        }
         if (event.keyCode != KeyEvent.KEYCODE_VOLUME_DOWN) {
             return false
         }
