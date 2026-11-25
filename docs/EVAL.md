@@ -6,6 +6,7 @@ Use Python 3.12 with the packages in `eval/requirements.txt`. From the repositor
 python -m glimpse_eval validate
 python -m glimpse_eval score-agent --predictions preds.jsonl
 python -m glimpse_eval score-dictation --predictions voice.jsonl --baseline stt-cleanup --do-baseline native-audio --usd-per-minute 0.008
+python -m glimpse_eval score-speech-profile --predictions personalized.jsonl
 python -m glimpse_eval score-vision --predictions vision.jsonl --threshold 0.9
 python -m glimpse_eval cost --profile profiles/light.json --pricing pricing.json --fx 88
 python -m glimpse_eval cost --profile profiles/median.json
@@ -44,6 +45,12 @@ Record the same speech and supply the same hints to each eligible provider. spok
 WER and CER sum Levenshtein insertions, deletions and substitutions over the cohort and divide by reference words or Unicode code points. Case, whitespace and NFC are normalized. Punctuation and Devanagari marks are retained. Word edits approximate the editing burden. For each do task, slot errors equal the larger of emitted and reference scored-slot counts minus matching slots. Slot accuracy is one minus the aggregate error fraction.
 
 Compose promotion requires ≥30% fewer compose edits than STT plus cleanup and a measured candidate rate ≤$0.008/min. The price flag applies to the candidate comparison in that run. Omit it for a quality-only result. Use separate runs for differently priced candidates. Do promotion requires ≥25% fewer slot errors than native audio. Omitting --do-baseline uses --baseline for both. Zero baseline errors leave no measurable reduction. M5 separately requires ≥40% improvements against Gboard in edits and time to correct send. Measure actual edits, elapsed time and listening time with the blind panel.
+
+## Speech profile
+
+The 60 text fixtures cover English, Hindi and Hinglish. The Kotlin suite exercises the production correction logic against each fixture. For an external recognizer run, emit one final transcript per case as a UTF-8 JSONL row, for example `{"id":"speech-en-1","text":"Find Telma 40"}`.
+
+The scorer calculates word error rate, recall among cases whose reference contains the watched term, and false insertions among cases whose reference omits it. The run fails below 90% recall or above 1% false insertions. Use `--cases` for consented and labelled speech recordings evaluated outside the repository, and score baseline and personalized transcripts separately. The synthetic fixture results measure correction logic. M9 accuracy and editing improvements require the held-out speech cohort.
 
 ## Vision ship gate
 

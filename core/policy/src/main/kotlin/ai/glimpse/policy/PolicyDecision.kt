@@ -62,6 +62,8 @@ data class PolicyContext(
 
     /** Preferred read-back language for spoken templates. */
     val language: ReadbackTemplate.Language = ReadbackTemplate.Language.ENGLISH,
+
+    val speechReadback: SpeechReadback? = null,
 )
 
 /**
@@ -110,6 +112,7 @@ sealed class PolicyDecision {
         val secondPhrase: String? = null,
         override val reasonCode: PolicyReasonCode,
         override val message: String,
+        val speechReadback: String? = null,
     ) : PolicyDecision()
 
     /** Action is refused outright. */

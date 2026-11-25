@@ -9,6 +9,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 ROOT = Path(__file__).resolve().parents[1]
 FILES = {"agent": ("agent_cases", "agent_case"),
          "dictation": ("dictation_cases", "dictation_case"),
+         "speech-profile": ("speech_profile_cases", "speech_profile_case"),
          "vision": ("vision_manifest.example", "vision_case")}
 FORMATS = FormatChecker()
 

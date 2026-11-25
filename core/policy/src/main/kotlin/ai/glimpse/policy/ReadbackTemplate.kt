@@ -40,11 +40,16 @@ object ReadbackTemplate {
     /**
      * Render the read-back sentence.
      */
-    fun render(data: ReadbackData, language: Language = Language.ENGLISH): String {
-        return when (language) {
+    fun render(
+        data: ReadbackData,
+        language: Language = Language.ENGLISH,
+        speechReadback: SpeechReadback? = null,
+    ): String {
+        val order = when (language) {
             Language.ENGLISH -> renderEnglish(data)
             Language.HINDI -> renderHindi(data)
         }
+        return speechReadback?.let { "${it.render(language)} $order" } ?: order
     }
 
     private fun renderEnglish(data: ReadbackData): String = buildString {

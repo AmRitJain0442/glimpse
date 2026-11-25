@@ -1,12 +1,19 @@
 package ai.glimpse.intent
 
+import kotlinx.coroutines.CancellationException
+
 /**
  * Platform interface for on-device speech recognition.
  * The `:app` module provides the Android `SpeechRecognizer` implementation.
  */
 fun interface OnDeviceSpeechRecognizer {
     suspend fun recognize(audio: AudioSource, languages: List<String>): String
+
+    suspend fun recognizeWithContext(audio: AudioSource, ctx: IntentContext): RawSpeech =
+        RawSpeech(recognize(audio, ctx.languages))
 }
+
+data class RawSpeech(val text: String, val lowConfidence: Boolean = false)
 
 /**
  * Offline-capable on-device [IntentInputProvider] backed by [OnDeviceSpeechRecognizer].
@@ -22,7 +29,9 @@ class OnDeviceSpeechProvider(
         val startNanos = System.nanoTime()
 
         val text = try {
-            recognizer.recognize(audio, redactedCtx.languages)
+            recognizer.recognizeWithContext(audio, redactedCtx)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             throw IntentProviderException(
                 id,
@@ -31,7 +40,7 @@ class OnDeviceSpeechProvider(
             )
         }
 
-        val cleaned = text.trim()
+        val cleaned = text.text.trim()
         if (cleaned.isEmpty()) {
             throw IntentProviderException(id, "On-device speech recognition returned empty text")
         }
@@ -42,8 +51,9 @@ class OnDeviceSpeechProvider(
             provider = id,
             detectedLanguage = redactedCtx.languages.firstOrNull(),
             latencyMs = latencyMs,
-            rawText = text,
+            rawText = text.text,
             isOffline = true,
+            lowConfidence = text.lowConfidence,
         )
     }
 }

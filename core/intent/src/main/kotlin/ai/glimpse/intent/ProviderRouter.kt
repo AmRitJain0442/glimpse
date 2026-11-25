@@ -12,6 +12,7 @@ data class ProviderRouterConfig(
     ),
     val timeoutMs: Long = 10_000L,
     val offlineMode: Boolean = false,
+    val profileProviderOrder: List<IntentProviderId> = preferredOrder,
 ) {
     companion object {
         /**
@@ -29,6 +30,11 @@ data class ProviderRouterConfig(
             ),
             timeoutMs = timeoutMs,
             offlineMode = offlineMode,
+            profileProviderOrder = listOf(
+                IntentProviderId.WISPR_FLOW,
+                IntentProviderId.GEMINI_CLEANUP,
+                IntentProviderId.ON_DEVICE,
+            ),
         )
     }
 }
@@ -58,6 +64,7 @@ class IntentRoutingException(
 class ProviderRouter(
     providers: List<IntentInputProvider>,
     private val config: ProviderRouterConfig = ProviderRouterConfig(),
+    private val speechProfile: suspend () -> SpeechProfile = { SpeechProfile() },
 ) {
     private val providerMap: Map<IntentProviderId, IntentInputProvider> =
         providers.associateBy { it.id }
@@ -66,10 +73,16 @@ class ProviderRouter(
         transcribeWithMetrics(audio, ctx).result
 
     suspend fun transcribeWithMetrics(audio: AudioSource, ctx: IntentContext): RoutedIntentResult {
-        val redactedCtx = ContextRedactor.redact(ctx)
         val sensitiveScreen = ContextRedactor.isSensitive(ctx)
+        val profile = if (sensitiveScreen) SpeechProfile() else {
+            ctx.speechProfile.takeUnless { it == SpeechProfile() } ?: speechProfile()
+        }
+        val redactedCtx = ContextRedactor.redact(ctx)
 
-        val candidates = config.preferredOrder.mapNotNull { providerId ->
+        val order = if (profile.useCloudContext && profile.biasingTerms().isNotEmpty()) {
+            config.profileProviderOrder
+        } else config.preferredOrder
+        val candidates = order.mapNotNull { providerId ->
             when {
                 config.offlineMode && providerId != IntentProviderId.ON_DEVICE -> null
                 // PRD §3.4: Wispr Flow is never used on banking, UPI, OTP, or payment screens
@@ -89,11 +102,21 @@ class ProviderRouter(
         for (provider in candidates) {
             val startNanos = System.nanoTime()
             try {
-                val result = withTimeout(config.timeoutMs) {
-                    provider.transcribe(audio, redactedCtx)
+                val providerProfile = when {
+                    provider.id == IntentProviderId.ON_DEVICE || profile.useCloudContext -> profile
+                    provider.id == IntentProviderId.GEMINI_CLEANUP ->
+                        SpeechProfile(patientListening = profile.patientListening)
+                    else -> SpeechProfile()
                 }
+                val context = redactedCtx.copy(speechProfile = providerProfile)
+                val result = withTimeout(config.timeoutMs) { provider.transcribe(audio, context) }
+                val examples = if (provider.id == IntentProviderId.GEMINI_CLEANUP && providerProfile.useCloudContext) {
+                    providerProfile.examplesFor(result.rawText.orEmpty()).map { it.meant }
+                } else emptyList()
+                val hints = providerProfile.biasingTerms() + examples
                 val elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L
-                val recorded = result.copy(
+                val personalized = if (sensitiveScreen) result else profile.applyTo(result, hints)
+                val recorded = personalized.copy(
                     provider = provider.id,
                     latencyMs = if (result.latencyMs > 0L) result.latencyMs else elapsedMs,
                 )

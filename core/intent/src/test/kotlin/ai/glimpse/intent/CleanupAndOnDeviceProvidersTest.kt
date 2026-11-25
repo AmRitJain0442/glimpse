@@ -75,6 +75,26 @@ class CleanupAndOnDeviceProvidersTest {
     }
 
     @Test
+    fun `Gemini gets only grounded examples and cannot inject an unrelated saved term`() = runTest {
+        val model = FakeLlmClient()
+        model.enqueueResponse("""{"clean_text":"Find Telma 40 and Ravi"}""")
+        val provider = GeminiCleanupProvider(rawTranscriber = { _, _ -> "Find tela forty" }, llmClient = model)
+        val profile = SpeechProfile(
+            corrections = listOf(SpeechCorrection("tela forty", "Telma 40"), SpeechCorrection("ra vee", "Ravi")),
+            useCloudContext = true,
+        )
+        val result = ProviderRouter(listOf(provider)).transcribe(
+            AudioSource(byteArrayOf(0, 0)),
+            IntentContext(speechProfile = profile),
+        )
+        val prompt = (model.requests.single().messages.single().parts.first() as LlmPart.Text).text
+        assertTrue(prompt.contains("Telma 40"))
+        assertFalse(prompt.contains("Ravi"))
+        assertEquals("Find Telma 40", result.cleanText)
+        assertEquals("Find tela forty", result.speechReadback?.heard)
+    }
+
+    @Test
     fun `OnDeviceSpeechProvider delegates to OnDeviceSpeechRecognizer offline`() = runTest {
         val provider = OnDeviceSpeechProvider { _, langs ->
             assertEquals(listOf("en", "hi"), langs)

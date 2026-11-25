@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["id", "language", "raw", "referenceText", "term", "correction", "patientListening", "tags"],
+  "properties": {
+    "id": {"type": "string", "minLength": 1},
+    "language": {"enum": ["en", "hi", "hinglish"]},
+    "raw": {"type": "string", "minLength": 1},
+    "referenceText": {"type": "string", "minLength": 1},
+    "term": {"type": "string", "minLength": 1},
+    "correction": {
+      "type": ["object", "null"],
+      "required": ["heard", "meant"],
+      "properties": {
+        "heard": {"type": "string", "minLength": 1, "maxLength": 160},
+        "meant": {"type": "string", "minLength": 1, "maxLength": 160}
+      },
+      "additionalProperties": false
+    },
+    "patientListening": {"type": "boolean"},
+    "tags": {"type": "array", "items": {"type": "string"}}
+  },
+  "additionalProperties": false
+}

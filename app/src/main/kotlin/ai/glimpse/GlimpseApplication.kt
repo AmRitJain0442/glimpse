@@ -7,11 +7,13 @@ import ai.glimpse.audit.AuditLog
 import ai.glimpse.audit.FileAuditStorage
 import ai.glimpse.data.ApiKeySettings
 import ai.glimpse.data.ApiKeyStore
+import ai.glimpse.data.SpeechProfileStore
 import ai.glimpse.data.ThemePreferenceStore
 import ai.glimpse.intent.GeminiCleanupProvider
 import ai.glimpse.intent.OnDeviceSpeechProvider
 import ai.glimpse.intent.ProviderRouter
 import ai.glimpse.intent.ProviderRouterConfig
+import ai.glimpse.intent.SpeechProfile
 import ai.glimpse.intent.WisprFlowProvider
 import ai.glimpse.llm.GeminiRestClient
 import ai.glimpse.llm.LlmClient
@@ -22,6 +24,7 @@ import ai.glimpse.security.KeystoreAesGcmCipher
 import ai.glimpse.speech.AndroidOnDeviceSpeechRecognizer
 import android.app.Application
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collectLatest
@@ -33,6 +36,9 @@ class GlimpseApplication : Application(), GlimpseA11yDependenciesProvider {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     lateinit var apiKeyStore: ApiKeyStore
+        private set
+
+    lateinit var speechProfileStore: SpeechProfileStore
         private set
 
     lateinit var accessibilityPreferences: AccessibilityPreferences
@@ -58,6 +64,7 @@ class GlimpseApplication : Application(), GlimpseA11yDependenciesProvider {
     override fun onCreate() {
         super.onCreate()
         apiKeyStore = ApiKeyStore(this)
+        speechProfileStore = SpeechProfileStore(this)
         accessibilityPreferences = AccessibilityPreferences(this)
         themePreferences = ThemePreferenceStore(this)
         speechRecognizer = AndroidOnDeviceSpeechRecognizer(this)
@@ -83,6 +90,9 @@ class GlimpseApplication : Application(), GlimpseA11yDependenciesProvider {
         override val labelCache: LabelCache = this@GlimpseApplication.labelCache
         override val modelConfig: ModelConfig = this@GlimpseApplication.modelConfig
 
+        override suspend fun speechProfileTerms(): List<String> =
+            loadSpeechProfile().biasingTerms()
+
         override fun createLlmClient(): LlmClient = GeminiRestClient(
             apiKeyProvider = { currentSettings.geminiApiKey },
             modelConfig = modelConfig,
@@ -95,7 +105,7 @@ class GlimpseApplication : Application(), GlimpseA11yDependenciesProvider {
                 if (currentSettings.hasGeminiKey) {
                     add(
                         GeminiCleanupProvider(
-                            rawTranscriber = { audio, langs -> speechRecognizer.recognize(audio, langs) },
+                            rawTranscriber = speechRecognizer,
                             llmClient = llmClient,
                             modelConfig = modelConfig,
                         ),
@@ -112,7 +122,16 @@ class GlimpseApplication : Application(), GlimpseA11yDependenciesProvider {
             return ProviderRouter(
                 providers = providers,
                 config = ProviderRouterConfig.forShortVoiceCommands(),
+                speechProfile = ::loadSpeechProfile,
             )
         }
+    }
+
+    private suspend fun loadSpeechProfile(): SpeechProfile = try {
+        speechProfileStore.load()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        SpeechProfile()
     }
 }

@@ -6,6 +6,7 @@ sealed interface VoiceCommand {
     data object Stop : VoiceCommand
     data object Repeat : VoiceCommand
     data object WhatsOnScreen : VoiceCommand
+    data object ReadSpeechProfile : VoiceCommand
     data class WhereIs(val targetQuery: String) : VoiceCommand
     data class Unsupported(
         val rawUtterance: String,
@@ -44,6 +45,10 @@ class CommandRouter {
 
         if (normalized in WHATS_ON_SCREEN_PHRASES) {
             return VoiceCommand.WhatsOnScreen
+        }
+
+        if (normalized in SPEECH_PROFILE_PHRASES) {
+            return VoiceCommand.ReadSpeechProfile
         }
 
         extractWhereIsQuery(normalized)?.let { target ->
@@ -167,6 +172,13 @@ class CommandRouter {
             "kidhar hai ",
             "कहाँ है ",
             "कहां है ",
+        )
+
+        val SPEECH_PROFILE_PHRASES = setOf(
+            "what words have you learned",
+            "read my saved words",
+            "mere saved words batao",
+            "मेरे सहेजे हुए शब्द बताओ",
         )
 
         val WHERE_SUFFIXES = listOf(
