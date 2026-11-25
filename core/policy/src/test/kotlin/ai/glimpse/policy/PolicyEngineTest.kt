@@ -10,6 +10,21 @@ class PolicyEngineTest {
 
     private val engine = PolicyEngine()
 
+    @Test
+    fun `speech correction is included in a spending confirmation`() {
+        val speech = SpeechReadback("order tela forty", "order Telma 40")
+        val spec = TaskSpec(intent = "grocery.order")
+        val context = PolicyContext(
+            evaluationPhase = EvaluationPhase.PAYMENT,
+            amountPaise = Paise.fromRupees(60),
+            speechReadback = speech,
+        )
+        val decision = assertInstanceOf(PolicyDecision.RequireConfirmation::class.java, engine.evaluate(spec, context))
+        assertEquals(speech.render(), decision.speechReadback)
+        val order = ReadbackData(merchant = "Test shop", items = emptyList(), total = Paise.fromRupees(60))
+        assertTrue(ReadbackTemplate.render(order, speechReadback = speech).startsWith(speech.render()))
+    }
+
     private fun planCtx(
         amountPaise: Paise? = null,
         merchant: String? = null,

@@ -108,11 +108,15 @@ class ProviderRouter(
                         SpeechProfile(patientListening = profile.patientListening)
                     else -> SpeechProfile()
                 }
-                val hints = providerProfile.biasingTerms()
                 val context = redactedCtx.copy(speechProfile = providerProfile)
                 val result = withTimeout(config.timeoutMs) { provider.transcribe(audio, context) }
+                val examples = if (provider.id == IntentProviderId.GEMINI_CLEANUP && providerProfile.useCloudContext) {
+                    providerProfile.examplesFor(result.rawText.orEmpty()).map { it.meant }
+                } else emptyList()
+                val hints = providerProfile.biasingTerms() + examples
                 val elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L
-                val recorded = profile.applyTo(result, hints).copy(
+                val personalized = if (sensitiveScreen) result else profile.applyTo(result, hints)
+                val recorded = personalized.copy(
                     provider = provider.id,
                     latencyMs = if (result.latencyMs > 0L) result.latencyMs else elapsedMs,
                 )

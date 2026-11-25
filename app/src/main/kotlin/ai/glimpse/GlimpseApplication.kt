@@ -90,6 +90,9 @@ class GlimpseApplication : Application(), GlimpseA11yDependenciesProvider {
         override val labelCache: LabelCache = this@GlimpseApplication.labelCache
         override val modelConfig: ModelConfig = this@GlimpseApplication.modelConfig
 
+        override suspend fun speechProfileTerms(): List<String> =
+            loadSpeechProfile().biasingTerms()
+
         override fun createLlmClient(): LlmClient = GeminiRestClient(
             apiKeyProvider = { currentSettings.geminiApiKey },
             modelConfig = modelConfig,
@@ -119,16 +122,16 @@ class GlimpseApplication : Application(), GlimpseA11yDependenciesProvider {
             return ProviderRouter(
                 providers = providers,
                 config = ProviderRouterConfig.forShortVoiceCommands(),
-                speechProfile = {
-                    try {
-                        speechProfileStore.load()
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        SpeechProfile()
-                    }
-                },
+                speechProfile = ::loadSpeechProfile,
             )
         }
+    }
+
+    private suspend fun loadSpeechProfile(): SpeechProfile = try {
+        speechProfileStore.load()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        SpeechProfile()
     }
 }

@@ -1,6 +1,7 @@
 package ai.glimpse.ui
 
 import ai.glimpse.data.ApiKeySettings
+import ai.glimpse.data.SpeechProfileStore
 import ai.glimpse.data.ThemeMode
 import ai.glimpse.ui.components.EnterItem
 import ai.glimpse.ui.components.GlimpseCard
@@ -38,7 +39,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +58,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun SettingsScreen(
     storedSettings: ApiKeySettings,
+    speechProfileStore: SpeechProfileStore,
     isPttEnabled: Boolean,
     onTogglePtt: (Boolean) -> Unit,
     themeMode: ThemeMode,
@@ -69,12 +70,12 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
 
-    var geminiInput by rememberSaveable { mutableStateOf("") }
-    var wisprInput by rememberSaveable { mutableStateOf("") }
-    var hasEditedGemini by rememberSaveable { mutableStateOf(false) }
-    var hasEditedWispr by rememberSaveable { mutableStateOf(false) }
-    var showGemini by rememberSaveable { mutableStateOf(false) }
-    var showWispr by rememberSaveable { mutableStateOf(false) }
+    var geminiInput by remember { mutableStateOf("") }
+    var wisprInput by remember { mutableStateOf("") }
+    var hasEditedGemini by remember { mutableStateOf(false) }
+    var hasEditedWispr by remember { mutableStateOf(false) }
+    var showGemini by remember { mutableStateOf(false) }
+    var showWispr by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var isSaving by remember { mutableStateOf(false) }
 
@@ -105,6 +106,10 @@ fun SettingsScreen(
         }
 
         EnterItem(index = 2) {
+            GlimpseCard { SpeechProfileSettings(speechProfileStore) }
+        }
+
+        EnterItem(index = 3) {
             Column(verticalArrangement = Arrangement.spacedBy(Glimpse.spacing.m)) {
                 SectionLabel("API keys")
                 GlimpseCard {

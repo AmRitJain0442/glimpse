@@ -98,6 +98,7 @@ interface GlimpseA11yDependencies {
     val modelConfig: ModelConfig
     fun createLlmClient(): LlmClient
     fun createVoiceCommandRouter(): ProviderRouter
+    suspend fun speechProfileTerms(): List<String> = emptyList()
 }
 
 interface GlimpseA11yDependenciesProvider {

@@ -62,6 +62,7 @@ class GlimpseServiceController(
     private val providerRouterFactory: () -> ProviderRouter,
     private val snapshotProvider: () -> CurrentScreenSnapshot?,
     private val onMissingMicPermissionSpeech: String = "Microphone permission is needed for push to talk.",
+    private val speechProfileTerms: suspend () -> List<String> = { emptyList() },
 ) {
     private val stateLock = Any()
     private var timeoutJob: Job? = null
@@ -271,7 +272,7 @@ class GlimpseServiceController(
             // Preserve a direct stop/repeat command before consulting learned corrections.
             val originalCommand = result.speechReadback?.heard?.let(commandRouter::route)
             val command = when (originalCommand) {
-                VoiceCommand.Stop, VoiceCommand.Repeat -> originalCommand
+                VoiceCommand.Stop, VoiceCommand.Repeat, VoiceCommand.ReadSpeechProfile -> originalCommand
                 else -> commandRouter.route(result.cleanText)
             }
             executeVoiceCommand(
@@ -337,6 +338,19 @@ class GlimpseServiceController(
                     latencyMs = latencyMs,
                     packageName = snapshot?.packageName,
                 )
+            }
+            VoiceCommand.ReadSpeechProfile -> {
+                val reply = if (isSensitiveScreen || readback != null) {
+                    "Open Speak your way in Settings to review your saved words."
+                } else {
+                    val terms = speechProfileTerms()
+                    when {
+                        terms.isEmpty() -> "Your speech profile has no saved words."
+                        terms.size > 15 -> "First saved words: ${terms.take(15).joinToString(", ")}. Open Settings for the full list."
+                        else -> "Saved words: ${terms.joinToString(", ")}."
+                    }
+                }
+                speechOutput.speak(reply, priority = SpeechPriority.ANSWER)
             }
             is VoiceCommand.WhereIs -> {
                 val findResult = nodeFinder.find(

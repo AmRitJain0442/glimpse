@@ -146,6 +146,7 @@ class GlimpseAccessibilityService : AccessibilityService() {
             nodeFinder = nodeFinder,
             auditLogger = auditLogger,
             providerRouterFactory = { deps.createVoiceCommandRouter() },
+            speechProfileTerms = deps::speechProfileTerms,
             snapshotProvider = { captureCurrentSnapshot(focusedSource = null) ?: lastFocusedSnapshot },
         )
     }

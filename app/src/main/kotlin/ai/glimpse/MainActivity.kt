@@ -5,6 +5,7 @@ import ai.glimpse.a11y.AccessibilityServiceStatus
 import ai.glimpse.audit.AuditLog
 import ai.glimpse.data.ApiKeySettings
 import ai.glimpse.data.ApiKeyStore
+import ai.glimpse.data.SpeechProfileStore
 import ai.glimpse.data.ThemeMode
 import ai.glimpse.llm.ModelConfig
 import ai.glimpse.speech.AndroidOnDeviceSpeechRecognizer
@@ -108,6 +109,7 @@ class MainActivity : ComponentActivity() {
                     themeMode = themeMode,
                     onThemeModeChange = app.themePreferences::setMode,
                     apiKeyStore = app.apiKeyStore,
+                    speechProfileStore = app.speechProfileStore,
                     accessibilityPreferences = app.accessibilityPreferences,
                     speechRecognizer = app.speechRecognizer,
                     auditLog = app.auditLog,
@@ -123,6 +125,7 @@ private fun GlimpseAppShell(
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
     apiKeyStore: ApiKeyStore,
+    speechProfileStore: SpeechProfileStore,
     accessibilityPreferences: AccessibilityPreferences,
     speechRecognizer: AndroidOnDeviceSpeechRecognizer,
     auditLog: AuditLog,
@@ -234,6 +237,7 @@ private fun GlimpseAppShell(
                         )
                         GlimpseTab.SETTINGS -> SettingsScreen(
                             storedSettings = storedSettings,
+                            speechProfileStore = speechProfileStore,
                             isPttEnabled = isPttEnabled,
                             onTogglePtt = { enabled ->
                                 isPttEnabled = enabled

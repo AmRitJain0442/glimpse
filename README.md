@@ -50,6 +50,7 @@ Describing a photo is a solved, free feature. A blind person's hardest moments t
 | **Policy engine**: every action is tiered T0–T4 by deterministic rules, never by the LLM | Unknown actions are refused. Payments need an amount read from the live screen. | 🟢 Built, 200/200 eval cases |
 | **Tamper-evident audit log**: "What did I just do?" | Hash-chained, encrypted on device | 🟢 Built |
 | **IntentInput**: Wispr Flow, Gemini cleanup and on-device speech as interchangeable providers | Banking/UPI/OTP context is stripped before any provider sees it | 🟢 Built |
+| **Speak your way**: personal words, confirmed corrections and patient listening | The profile is encrypted on-device. Sharing context with speech providers requires opt-in. | Prototype · synthetic evaluation complete |
 | Grocery reorder (Swiggy Instamart MCP, then Zepto or Blinkit on-phone) | Fixed spoken read-back. **You** always enter the UPI PIN. | ⚪ Sprint 2 |
 | Bill pay (BBPS) · UPI pre-pay guardian · offline currency counter | | ⚪ Sprint 2 |
 | Compose-anywhere (WhatsApp/Gmail replies by voice) | | ⚪ Sprint 2 |
