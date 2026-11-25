@@ -91,10 +91,10 @@ fun ScreenHeader(
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(spacing.s)) {
         if (showBrand) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.m)) {
-                DotMatrixMark(width = 52.dp)
+                DotMatrixMark(width = 64.dp)
                 DotMatrixText(
                     text = "Glimpse",
-                    style = Glimpse.dotType.label,
+                    style = Glimpse.dotType.title,
                     isHeading = false,
                 )
             }
@@ -166,20 +166,20 @@ fun StepCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Glimpse.spacing.m),
         ) {
-            Box(
-                modifier = Modifier
-                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics(mergeDescendants = true) { },
-                contentAlignment = Alignment.Center,
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = Glimpse.colors.surfaceVariant,
+                modifier = Modifier.sizeIn(minWidth = 56.dp, minHeight = 56.dp),
             ) {
-                DotMatrixText(
-                    text = number.toString(),
-                    style = Glimpse.dotType.headline,
-                    color = Glimpse.colors.primary,
-                    unlitColor = Glimpse.colors.dotOff,
-                    isHeading = false,
-                    contentDescription = "Step $number",
-                )
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(Glimpse.spacing.m)) {
+                    DotMatrixText(
+                        text = number.toString(),
+                        style = Glimpse.dotType.numeral,
+                        color = Glimpse.colors.primary,
+                        isHeading = false,
+                        contentDescription = "Step $number",
+                    )
+                }
             }
             Text(
                 text = title,

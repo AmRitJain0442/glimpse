@@ -100,13 +100,17 @@ data class GlimpseDotType(
     val headline: DotTextStyle,
     val title: DotTextStyle,
     val label: DotTextStyle,
+    /** Counts and step numbers: chunky dots so a single digit reads at a glance. */
+    val numeral: DotTextStyle,
 )
 
 val DefaultDotType = GlimpseDotType(
     display = DotTextStyle(pitch = 6.sp, fallback = GlimpseTypography.displayMedium),
-    headline = DotTextStyle(pitch = 4.sp, fallback = GlimpseTypography.headlineMedium),
-    title = DotTextStyle(pitch = 3.sp, fallback = GlimpseTypography.titleLarge),
-    label = DotTextStyle(pitch = 2.5.sp, dotScale = 0.8f, fallback = GlimpseTypography.titleSmall),
+    headline = DotTextStyle(pitch = 4.sp, dotScale = 0.8f, fallback = GlimpseTypography.headlineMedium),
+    // Smaller pitches get proportionally fatter dots so strokes stay legible.
+    title = DotTextStyle(pitch = 3.sp, dotScale = 0.86f, fallback = GlimpseTypography.titleLarge),
+    label = DotTextStyle(pitch = 2.5.sp, dotScale = 0.9f, fallback = GlimpseTypography.titleSmall),
+    numeral = DotTextStyle(pitch = 5.sp, dotScale = 0.86f, fallback = GlimpseTypography.headlineLarge),
 )
 
 /** JetBrains Mono styles for numbers and codes (model ids, counts in body copy). */
