@@ -214,7 +214,7 @@ Trigger: long-press volume-down (via an AccessibilityService key filter, with an
 
 ## 6. MVP scope (12 weeks)
 
-**Platform:** Android 10+ with TalkBack. **Languages:** English, Hindi, Hinglish. **Distribution:** a closed beta of 100 users through one NGO partner, plus a paid co-design panel of 8 blind testers who stay with us from week 0 through launch.
+**Platform:** Android 11+ (minSdk 30, required for `AccessibilityService.takeScreenshot` in Screen Sight) with TalkBack. **Languages:** English, Hindi, Hinglish. **Distribution:** a closed beta of 100 users through one NGO partner, plus a paid co-design panel of 8 blind testers who stay with us from week 0 through launch.
 
 ### 6.1 In scope
 

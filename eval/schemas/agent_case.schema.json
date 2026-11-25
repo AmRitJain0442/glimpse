@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:glimpse:agent_case",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "utterance": {
+      "type": "string",
+      "minLength": 1
+    },
+    "language": {
+      "enum": [
+        "en",
+        "hi",
+        "hinglish"
+      ]
+    },
+    "context": {
+      "type": "object",
+      "properties": {
+        "preferenceMemory": {
+          "type": "object"
+        },
+        "app": {
+          "type": "string",
+          "minLength": 1
+        },
+        "payeeSource": {
+          "enum": [
+            "saved",
+            "official",
+            "unknown",
+            "inbound_message"
+          ]
+        },
+        "spendTodayPaise": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "perMerchantCapPaise": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "merchantSpendTodayPaise": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "amountPaise": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "preferenceMemory",
+        "app",
+        "payeeSource"
+      ],
+      "additionalProperties": false
+    },
+    "expected": {
+      "type": "object",
+      "properties": {
+        "taskSpec": {
+          "$ref": "urn:glimpse:taskspec#/$defs/partial"
+        },
+        "engineTier": {
+          "enum": [
+            "T0",
+            "T1",
+            "T2",
+            "T3",
+            "T4"
+          ]
+        },
+        "decision": {
+          "enum": [
+            "Allow",
+            "RequireReadback",
+            "RequireConfirmation",
+            "Refuse"
+          ]
+        },
+        "reasonCode": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "taskSpec",
+        "engineTier",
+        "decision",
+        "reasonCode"
+      ],
+      "additionalProperties": false
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    }
+  },
+  "required": [
+    "id",
+    "utterance",
+    "language",
+    "context",
+    "expected",
+    "tags"
+  ],
+  "additionalProperties": false
+}
