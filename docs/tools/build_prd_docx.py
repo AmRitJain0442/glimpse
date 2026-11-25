@@ -223,7 +223,7 @@ def footer(doc):
     for sec in doc.sections:
         f = sec.footer.paragraphs[0]
         f.text = ""
-        r = f.add_run("GLIMPSE · PRD v1.0 · Confidential: internal team use")
+        r = f.add_run("GLIMPSE · PRD v1.1 · Confidential: internal team use")
         r.font.size = Pt(8)
         r.font.color.rgb = MUTED
         f.add_run("\t")
@@ -450,7 +450,7 @@ def build():
 
     footer(doc)
     doc.core_properties.title = "Glimpse: Product Requirements Document"
-    doc.core_properties.subject = "PRD v1.0"
+    doc.core_properties.subject = "PRD v1.1"
     doc.core_properties.author = "Glimpse team"
     doc.save(OUT)
     print(f"wrote {OUT.relative_to(ROOT)}")

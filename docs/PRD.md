@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Draft v1.0, the output of a two-round, five-agent design discussion |
+| **Status** | Draft v1.1: v1.0 from a two-round, five-agent design discussion; v1.1 adds §3.5 "Speak your way" |
 | **Date** | 2026-11-25 |
 | **Owner** | Founder |
 | **Discussion record** | [`docs/discussion/`](discussion/README.md) holds the brief, the 5 Round 1 proposals, the 5 Round 2 cross-critiques, and the decision log |
@@ -33,7 +33,8 @@
    - stranger face recognition
    - auto-solving CAPTCHAs
    - self-hosted GPUs (they break even only at ~2.5k MAU)
-7. **North Star:** **Weekly Independent Tasks Completed (WITC)**, the number of real tasks finished end to end without sighted help. Guardrail: **0 unconfirmed spends**, and a critical error rate under 0.5%.
+7. **Speak your way (§3.5):** personal speech profiles widen Glimpse to blind users whose speech recognisers fail them (dysarthria, stuttering, stroke, Parkinson's). The MVP ships a personal lexicon with token biasing, an in-context memory of the user's own corrections, and patient listening settings. A per-user LoRA acoustic adapter comes later, only if needed.
+8. **North Star:** **Weekly Independent Tasks Completed (WITC)**, the number of real tasks finished end to end without sighted help. Guardrail: **0 unconfirmed spends**, and a critical error rate under 0.5%.
 
 ---
 
@@ -140,6 +141,43 @@ The founder named Wispr Flow the star of the show and asked us to justify it. He
 
 **Known Flow risks:** API pricing is unpublished; there is no offline mode; interim results arrive roughly every 30 s rather than as streaming partials; Hinglish has to be selected by hand and is documented as "less reliable"; and there are documented screen-reader gaps. These risks are exactly why it sits behind an interface.
 
+### 3.5 Speak your way: personal speech profiles for speech differences
+
+**Why this widens Glimpse's reach.** Blindness often co-occurs with conditions that change speech. Examples are cerebral palsy, stroke, Parkinson's, ALS, diabetes-related neuropathy in older users, and stuttering. General speech recognisers fail these speakers badly. A blind user with dysarthria is locked out twice: once by the screen, and once by voice input. Voice-first products don't serve them today. Serving them makes Glimpse the assistant for the users everyone else drops.
+
+**The insight: personalise in three layers, cheapest first.** Each layer earns its cost before the next is built.
+
+| Layer | What it is | How it works | Where it runs | When |
+|---|---|---|---|---|
+| **L0: Personal lexicon** | A small, user-owned list of the words this person says that recognisers get wrong: names ("Ravi bhaiya"), medicines ("Telma 40"), places, SKUs, plus *heard-as → meant* pairs learned from their corrections ("tela forty" → "Telma 40") | **Token or phrase biasing** at the recogniser: Wispr Flow `dictionary_context`, keyterm prompting on cloud STT, Android `SpeechRecognizer` biasing strings (Android 13+), and NVIDIA NeMo **GPU phrase boosting / TurboBias** (a per-token bonus in shallow fusion) on our own GCP models later | Device plus each provider | **MVP** |
+| **L1: In-context memory** | A rolling, on-device memory of the user's own past utterances: what the recogniser heard → what the user meant (after correction) | **In-context learning.** The cleanup LLM gets the *k* most similar past examples as few-shot context, chosen by text similarity to the current draft. Research shows about 12 examples measurably cut error rates for atypical speech, with no training | Gemini cleanup (cloud); prompt assembled on device | **MVP** |
+| **L2: Speech accommodations** | Settings that make listening patient | Longer end-of-speech timeout and pause tolerance, so a stutter or slow speech isn't cut off. Disfluency-aware cleanup ("I-I-I want" → "I want") that never changes meaning. Always a read-back when confidence is low. A tap-pattern fallback for core commands | Device | **MVP** |
+| **L3: Personal acoustic adapter** | An opt-in **LoRA adapter** on an open ASR model (Whisper or NVIDIA Parakeet/Canary), trained on the user's consented recordings | Parameter-efficient fine-tuning. Literature on dysarthric speech shows large error-rate reductions from per-speaker adaptation. Served on our GCP with the user's lexicon still applied through TurboBias | GCP (self-hosted) | **Phase 3**, only if L0–L2 leave a measured gap |
+
+**How it fits the architecture.**
+- A new on-device **`SpeechProfile`** (lexicon, correction memory, accommodation settings), stored encrypted like the audit log.
+- Every `IntentInput` provider receives it through one adapter interface. Each provider maps it to its own biasing mechanism, so the same profile works whether Wispr Flow, cloud STT, on-device recognition or (later) our own NeMo model wins the bake-off.
+- The profile is plain JSON the user owns. They can export it, delete it, or ask "what words have you learned?", and hear the list.
+
+**Learning from corrections, safely.**
+- When the user fixes a transcript ("no, I said *Telma*"), Glimpse proposes a lexicon entry and **asks before saving it**.
+- It never learns silently from text on sensitive screens.
+- Entries carry a confidence score, a use count, and a last-used date. Stale entries expire.
+
+**Safety rules (non-negotiable).**
+1. **Biasing never bypasses the trust layer.** Boosting can cause *false insertions*: the boosted word appears when it wasn't said. So any money, medicine, payee or contact slot touched by a lexicon substitution is **always read back** before a T2+ action. This is already required by §9, and now it is tested specifically.
+2. **Speech data is sensitive health-adjacent data.** Layers L0–L2 stay on device apart from the text sent to the chosen provider. **No raw audio is stored** unless the user opts into L3. L3 audio is held in our India GCP region, used only to train *that user's* adapter, and deleted on request (DPDP).
+3. **Per-provider caps.** Lexicons are capped and ranked (for example the top 100 by recency × frequency), because over-biasing degrades accuracy on everything else.
+
+**Measuring it (extends the §3.4 bake-off).**
+- Add an atypical-speech cohort to the dictation eval: panel volunteers with speech differences, recruited through NGO partners, consented and paid.
+- Metrics:
+  - word error rate (WER)
+  - **lexicon-term recall** (did "Telma 40" come out right?)
+  - **false-insertion rate** (boosted terms appearing when not said)
+  - edits after dictation
+- **Ship gate:** each layer must lower WER and edits after dictation for the atypical cohort, without raising false insertions above 1% or WER for typical speakers by more than 0.5 points.
+
 ---
 
 ## 4. Product principles (non-negotiable)
@@ -228,6 +266,7 @@ Trigger: long-press volume-down (via an AccessibilityService key filter, with an
 | **M6** | **Push-to-look reading** | Framing assistant, then OCR (offline for short text) and a cloud snapshot for scenes and documents. **Medicine mode** matches a strip or bottle against the user's registered prescription list, reads it verbatim and spells drug names, and **never gives dosage advice**. The **expiry finder** locates the date region and computes "expired 2 days ago" only from a parsed date | First words in under 1.5 s on a good network. Spoken confidence on every answer. Medicine mismatches 100% flagged on the eval set |
 | **M7** | **Human fallback** | One tap to a trusted contact over WhatsApp video, with the last 10 s of camera or screen context and the AI's guess attached, so the user doesn't have to explain from scratch | Under 15 s to connect |
 | **M8** | **Platform foundations** | Play verified-accessibility-tool application (**week 0**); `IntentInput` with 3 providers; policy engine; audit log; per-user cost meter; eval harness (200 agent tasks plus the vision eval set) | Play approval before beta |
+| **M9** | **Speak your way: speech profile (L0–L2)** | On-device `SpeechProfile`: personal lexicon (with *heard-as → meant* pairs from confirmed corrections), in-context memory of the user's past corrections, and accommodations (longer end-of-speech timeout, disfluency-aware cleanup, read-back on low confidence). One adapter feeds every `IntentInput` provider's biasing mechanism (§3.5) | Atypical-speech cohort: WER and edits after dictation improve per layer; lexicon-term recall ≥ 90%; false insertions ≤ 1%; typical-speaker WER no worse than +0.5 points |
 
 ### 6.2 Out of scope for the MVP, and why
 
@@ -270,10 +309,12 @@ Trigger: long-press volume-down (via an AccessibilityService key filter, with an
 - ★ **Spoken life-logging.** "Sugar 142 fasting, took Glycomet" becomes a health-log row. "Gave Raju 500 for milk" becomes a ledger entry.
 - ★ **Photo-taking coach and outbound alt text.** "Mom's head is cut off. Move up… captured." Plus dictated captions for family groups.
 - **Hazard heads-up (public)**, once it passes the safety eval. Head-height obstacles and drop-offs, as earcons only, never "clear" or "safe".
+- **Self-hosted ASR with NVIDIA token biasing.** NeMo Parakeet or Canary on our GCP, with GPU phrase boosting (TurboBias) driven by each user's lexicon per utterance. Adds Indic-tuned models and an offline-capable small model. It becomes a bake-off provider, promoted only on data.
 - **Glimpse Concierge.** Trained, verified human helpers at roughly ₹15–30 per session. They see a masked screen and never the PIN field. Every takeover becomes a skill-pack test case, a **data flywheel**.
 - **Languages:** Tamil, Marathi, Bengali. **Self-hosted privacy tier** on GCP (Mumbai/Delhi region).
 
 ### Phase 3 (months 9–18)
+- **Personal acoustic adapters (L3, opt-in).** Per-user LoRA on Whisper or Parakeet, trained on consented recordings in our India GCP region and deletable on request. Built only if L0–L2 leave a measured gap for the atypical-speech cohort.
 - **Wearable camera sources.** Meta Ray-Ban via its developer toolkit, Android XR glasses, a cheap clip camera.
 - ★ **Screen-share narrator for meetings.** A desktop companion that speaks only on slide change ("Slide 7: Q3 revenue up 18%, Pune highest").
 - **Workplace desktop agent** for employers (IT/BPO disability hiring).
@@ -302,7 +343,7 @@ Trigger: long-press volume-down (via an AccessibilityService key filter, with an
   1. Wispr Flow WebSocket API, pre-warmed, with context
   2. Deepgram Nova-3 multilingual or Sarvam (Indic), plus a Gemini Flash-Lite cleanup prompt with the same dictionary and context
   3. On-device STT as the offline fallback
-- **Personal lexicon:** contacts ("Ravi bhaiya"), medicines ("Telma 40"), landmarks and SKUs are pushed as dictionary context on every request.
+- **Speech profile (§3.5):** an encrypted on-device `SpeechProfile` holds the personal lexicon (contacts such as "Ravi bhaiya", medicines such as "Telma 40", landmarks, SKUs, plus confirmed *heard-as → meant* pairs), the in-context correction memory, and the accommodation settings. A `BiasingAdapter` per provider maps it onto that provider's mechanism: Wispr `dictionary_context`, cloud-STT keyterms, Android biasing strings, the few-shot block in the Gemini cleanup prompt, and later NeMo TurboBias phrase lists. Entries are ranked and capped per provider so biasing never over-fits.
 - **Task Compiler:** an LLM with strict JSON-schema output, given preference memory as context, emits a **TaskSpec**:
   ```json
   {"intent":"grocery.order","provider":{"preferred":"zepto","user_locked":true},
@@ -457,6 +498,7 @@ Target COGS: **under ₹40/MAU/month on the free tier** and **under ₹100 on Pl
 | D30 retention | ≥ 40% |
 | COGS per MAU | < ₹40 (free tier) |
 | Phase 1 exit | WITC > 2 per week, critical error rate < 0.5% |
+| Speech-profile false insertions | ≤ 1% of utterances (boosted term appears when not said) |
 
 Voice-specific: edits after dictation, seconds to a correct sent message, and seconds spent listening to verify.
 
@@ -490,6 +532,8 @@ Voice-specific: edits after dictation, seconds to a correct sent message, and se
 | 8 | Conflicts with TalkBack (focus stealing, double speech, Flow transcribing TalkBack) | Blind engineers and testers in the core team; test on Samsung, Xiaomi and Realme skins; mandatory ducking and AEC |
 | 9 | Scope creep ("the best project humankind has ever seen") | WITC is the only roadmap filter. One job at 95% beats twenty at 70% |
 | 10 | Distribution and trust for a startup | Co-design panel, NGO partners, community ambassadors, free core features, public error log |
+| 11 | Biasing inserts a boosted word that wasn't said (e.g. a medicine or payee name) | Ranked, capped lexicons; confirmed-only learning; a false-insertion metric with a 1% ship gate; any money, medicine, payee or contact slot touched by a substitution is always read back (§9) |
+| 12 | Speech data from users with disabilities is highly sensitive | L0–L2 keep no raw audio; L3 is opt-in, India-region, per-user, deletable; covered by the DPIA (§10) |
 
 ### Kill criteria (pivot signals)
 1. By week 12, fewer than **85%** of scripted reorders succeed on the chosen app across 5 phones. **Pivot** to Screen Sight only, as an accessibility-repair layer.
@@ -509,6 +553,7 @@ Voice-specific: edits after dictation, seconds to a correct sent message, and se
 5. **Zepto vs Blinkit:** which has the more workable accessibility tree?
 6. **ADIP and state-scheme ceilings and procurement path** (DEPwD).
 7. **Aira pricing and the MANI app's capabilities** (both cited from memory or low-authority sources).
+8. **Speech-profile research to verify before build:** the TurboBias / TurboBias 2.0 results on our Indic and Hinglish data; whether the Wispr Flow `dictionary_context` size limit fits a ranked 100-entry lexicon; Android biasing-string limits per OEM; and an NGO partner for the consented atypical-speech cohort.
 
 ---
 
@@ -525,6 +570,7 @@ Agents: **Meera** (lived experience and accessibility), **Arjun** (voice and Wis
 | D5 | Hardware | Phone in hand; mount optional | Phone + mount + bone conduction | Phone + mount | Phone | Phone; mount optional | **Phone. Chest mount and bone conduction recommended, not required** |
 | D6 | Wedge | "Doing and trust" | "Doing and writing" | "Trusted doing" | "Never spends a rupee you didn't hear" | "Does the errand, tells the truth" | **"Glimpse does the errand… tells you the truth before a single rupee moves."** |
 | D7 | Cuts | Live companion, CAPTCHA reading | Live companion, 3rd gesture | Visual memory | CAPTCHA auto-solve | Visual memory and faces, CAPTCHA | **All adopted** |
+| D8 | Speech differences *(founder decision, after the discussion)* | | | | | | **Add §3.5 "Speak your way": personal lexicon with token biasing, in-context correction memory and accommodations in the MVP; NeMo TurboBias self-hosting in Phase 2; per-user LoRA only in Phase 3, and only if measured gaps remain** |
 
 **Factual corrections the discussion made:**
 - **UPI guardian:** a QR's `pn` payee name can be spoofed, so the guardian reads the PSP's verified name instead.
@@ -545,6 +591,9 @@ Agents: **Meera** (lived experience and accessibility), **Arjun** (voice and Wis
 - Swiggy MCP: https://mcp.swiggy.com/builders/docs/start/what-is-swiggy-mcp/ · Zepto Café MCP: https://analyticsindiamag.com/ai-news-updates/zepto-cafe-now-lets-you-order-via-ai-models
 - UPI agentic payments pilot: https://razorpay.com/newsroom/razorpay-npci-and-openai-come-together-to-launch-agentic-payments-ushering-in-ai-driven-commerce-at-national-scale/
 - Web-agent reality check: https://arxiv.org/html/2504.01382v4
+- NVIDIA context biasing. CTC word spotter: https://arxiv.org/pdf/2406.07096 · TurboBias (GPU phrase boosting): https://arxiv.org/pdf/2508.07014 · TurboBias 2.0 (streaming): https://arxiv.org/pdf/2608.21343 · NeMo word boosting: https://docs.nvidia.com/nemo/speech/latest/asr/asr_customization/word_boosting.html
+- In-context personalisation for dysarthric speech (MetaICL / "Universal Personalizer"): https://arxiv.org/html/2509.15516v2 · ICL adapts ASR to speakers and varieties: https://arxiv.org/html/2505.14887v1
+- LoRA and personalised fine-tuning for dysarthric ASR: https://arxiv.org/pdf/2505.12991 · idiosyncratic vs normative models: https://arxiv.org/html/2509.16718v1
 - Delhi HC notice to Swiggy and Zepto: https://inc42.com/buzz/hc-notice-to-swiggy-zepto-over-unfriendly-apps-for-visually-impaired
 - DPDP Rules timeline: https://www.legal500.com/firms/237811-saga-legal/c-india/news-and-developments/the-privacy-timer-starts-now-analysing-the-dpdp-rules-and-its-18-month-countdown
 - Cloud Run GPU pricing: https://cloud.google.com/run/pricing
