@@ -42,6 +42,8 @@ import kotlinx.coroutines.launch
 fun AboutStatusScreen(
     storedSettings: ApiKeySettings,
     modelConfig: ModelConfig,
+    isAccessibilityEnabled: Boolean,
+    isPttEnabled: Boolean,
     isOnDeviceSpeechAvailable: Boolean,
     isAnySpeechAvailable: Boolean,
     hasAudioPermission: Boolean,
@@ -81,13 +83,32 @@ fun AboutStatusScreen(
 
         StatusCard(title = "About Glimpse") {
             Text(
-                text = "Glimpse is a voice-first Android assistant for blind and low-vision users. Sprint 1A provides the encrypted key store, deterministic policy engine, hash-chained audit log, intent router, and speech bridge.",
+                text = "Glimpse is a voice-first Android assistant for blind and low-vision users. Sprint 1B adds the verified AccessibilityService, volume-down push-to-talk, TalkBack-safe audio output, and Screen Sight.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             Text(
-                text = "Version: 0.1.0 (Sprint 1A foundation)",
+                text = "Version: 0.2.0 (Sprint 1B: Accessibility & Screen Sight)",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        StatusCard(title = "Accessibility & Screen Sight") {
+            Text(
+                text = if (isAccessibilityEnabled) {
+                    "Glimpse Accessibility Service: Enabled (isAccessibilityTool=true)"
+                } else {
+                    "Glimpse Accessibility Service: Not enabled — enable in Setup"
+                },
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                text = if (isPttEnabled) {
+                    "Volume-down Push-to-Talk: Enabled"
+                } else {
+                    "Volume-down Push-to-Talk: Disabled (escape hatch)"
+                },
+                style = MaterialTheme.typography.bodyMedium,
             )
         }
 

@@ -1,18 +1,22 @@
 package ai.glimpse
 
+import ai.glimpse.a11y.AccessibilityPreferences
+import ai.glimpse.a11y.AccessibilityServiceStatus
 import ai.glimpse.audit.AuditLog
-import ai.glimpse.audit.FileAuditStorage
 import ai.glimpse.data.ApiKeySettings
 import ai.glimpse.data.ApiKeyStore
 import ai.glimpse.llm.ModelConfig
-import ai.glimpse.security.KeystoreAesGcmCipher
 import ai.glimpse.speech.AndroidOnDeviceSpeechRecognizer
 import ai.glimpse.ui.AboutStatusScreen
 import ai.glimpse.ui.AccessibleTouchTargetMin
 import ai.glimpse.ui.GlimpseTheme
+import ai.glimpse.ui.OnboardingScreen
 import ai.glimpse.ui.SettingsScreen
 import android.Manifest
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -31,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,18 +43,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import java.io.File
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 
 private enum class GlimpseTab(
     val label: String,
     val description: String,
 ) {
-    SETTINGS("Settings", "Settings tab, configure encrypted API keys"),
-    ABOUT("About & Status", "About and Status tab, check speech, policy, and audit log"),
+    SETUP("Setup", "Setup tab, enable Accessibility Service and microphone"),
+    SETTINGS("Settings", "Settings tab, toggle push-to-talk and configure API keys"),
+    ABOUT("Status", "About and Status tab, check accessibility, speech, policy, and audit log"),
 }
 
 class MainActivity : ComponentActivity() {
@@ -57,23 +66,16 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val apiKeyStore = ApiKeyStore(applicationContext)
-        val speechRecognizer = AndroidOnDeviceSpeechRecognizer(applicationContext)
-        val auditLog = AuditLog(
-            storage = FileAuditStorage(
-                file = File(applicationContext.filesDir, "glimpse_audit.jsonl"),
-                cipher = KeystoreAesGcmCipher,
-            ),
-        )
-        val modelConfig = ModelConfig()
+        val app = application as GlimpseApplication
 
         setContent {
             GlimpseTheme {
                 GlimpseAppShell(
-                    apiKeyStore = apiKeyStore,
-                    speechRecognizer = speechRecognizer,
-                    auditLog = auditLog,
-                    modelConfig = modelConfig,
+                    apiKeyStore = app.apiKeyStore,
+                    accessibilityPreferences = app.accessibilityPreferences,
+                    speechRecognizer = app.speechRecognizer,
+                    auditLog = app.auditLog,
+                    modelConfig = app.modelConfig,
                 )
             }
         }
@@ -84,13 +86,47 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun GlimpseAppShell(
     apiKeyStore: ApiKeyStore,
+    accessibilityPreferences: AccessibilityPreferences,
     speechRecognizer: AndroidOnDeviceSpeechRecognizer,
     auditLog: AuditLog,
     modelConfig: ModelConfig,
 ) {
-    var selectedTab by rememberSaveable { mutableStateOf(GlimpseTab.SETTINGS) }
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    var isAccessibilityEnabled by remember {
+        mutableStateOf(AccessibilityServiceStatus.isServiceEnabled(context))
+    }
+    var hasAudioPermission by remember {
+        mutableStateOf(speechRecognizer.hasAudioPermission())
+    }
+    var isPttEnabled by remember {
+        mutableStateOf(accessibilityPreferences.isPttEnabled)
+    }
+
+    var selectedTab by rememberSaveable {
+        mutableStateOf(
+            if (isAccessibilityEnabled && hasAudioPermission) {
+                GlimpseTab.SETTINGS
+            } else {
+                GlimpseTab.SETUP
+            },
+        )
+    }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                isAccessibilityEnabled = AccessibilityServiceStatus.isServiceEnabled(context)
+                hasAudioPermission = speechRecognizer.hasAudioPermission()
+                isPttEnabled = accessibilityPreferences.isPttEnabled
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     val storedSettings by apiKeyStore.settingsFlow.collectAsState(initial = ApiKeySettings())
-    var hasAudioPermission by remember { mutableStateOf(speechRecognizer.hasAudioPermission()) }
     val isOnDeviceSpeechAvailable = remember { speechRecognizer.isOnDeviceAvailable() }
     val isAnySpeechAvailable = remember { speechRecognizer.isAnyRecognitionAvailable() }
 
@@ -98,6 +134,27 @@ private fun GlimpseAppShell(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
         hasAudioPermission = granted || speechRecognizer.hasAudioPermission()
+    }
+
+    val openAccessibilitySettings = remember(context) {
+        {
+            val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }
+    }
+
+    val openAppSettings = remember(context) {
+        {
+            val intent = Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", context.packageName, null),
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }
     }
 
     Scaffold(
@@ -112,8 +169,8 @@ private fun GlimpseAppShell(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     GlimpseTab.entries.forEach { tab ->
                         val isSelected = selectedTab == tab
@@ -146,8 +203,24 @@ private fun GlimpseAppShell(
         },
     ) { innerPadding ->
         when (selectedTab) {
+            GlimpseTab.SETUP -> OnboardingScreen(
+                isAccessibilityEnabled = isAccessibilityEnabled,
+                hasAudioPermission = hasAudioPermission,
+                isPttEnabled = isPttEnabled,
+                onOpenAccessibilitySettings = openAccessibilitySettings,
+                onRequestAudioPermission = {
+                    permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                },
+                onOpenAppSettings = openAppSettings,
+                modifier = Modifier.padding(innerPadding),
+            )
             GlimpseTab.SETTINGS -> SettingsScreen(
                 storedSettings = storedSettings,
+                isPttEnabled = isPttEnabled,
+                onTogglePtt = { enabled ->
+                    isPttEnabled = enabled
+                    accessibilityPreferences.setPttEnabled(enabled)
+                },
                 onSaveKeys = apiKeyStore::saveKeys,
                 onClearKeys = apiKeyStore::clearKeys,
                 modifier = Modifier.padding(innerPadding),
@@ -155,6 +228,8 @@ private fun GlimpseAppShell(
             GlimpseTab.ABOUT -> AboutStatusScreen(
                 storedSettings = storedSettings,
                 modelConfig = modelConfig,
+                isAccessibilityEnabled = isAccessibilityEnabled,
+                isPttEnabled = isPttEnabled,
                 isOnDeviceSpeechAvailable = isOnDeviceSpeechAvailable,
                 isAnySpeechAvailable = isAnySpeechAvailable,
                 hasAudioPermission = hasAudioPermission,
