@@ -3,6 +3,7 @@ package ai.glimpse.intent
 import ai.glimpse.llm.FakeLlmClient
 import ai.glimpse.llm.LlmPart
 import ai.glimpse.policy.ActionTier
+import ai.glimpse.policy.EvaluationPhase
 import ai.glimpse.policy.Intent
 import ai.glimpse.policy.Paise
 import ai.glimpse.policy.PaymentMethod
@@ -196,8 +197,9 @@ class TaskCompilerTest {
 
             assertNull(spec.llmClaimedTier)
             val engine = PolicyEngine()
-            assertEquals(ActionTier.T2, engine.computeTier(spec, PolicyContext()))
-            assertTrue(engine.evaluate(spec, PolicyContext()) is PolicyDecision.RequireConfirmation)
+            val planCtx = PolicyContext(evaluationPhase = EvaluationPhase.PLAN)
+            assertEquals(ActionTier.T2, engine.computeTier(spec, planCtx))
+            assertTrue(engine.evaluate(spec, planCtx) is PolicyDecision.RequireConfirmation)
         }
 
         @Test
@@ -209,7 +211,7 @@ class TaskCompilerTest {
             val spec = compiler.compile("enter my upi pin")
 
             assertNull(spec.llmClaimedTier)
-            val decision = PolicyEngine().evaluate(spec, PolicyContext())
+            val decision = PolicyEngine().evaluate(spec, PolicyContext(evaluationPhase = EvaluationPhase.PLAN))
             assertTrue(decision is PolicyDecision.Refuse)
         }
     }

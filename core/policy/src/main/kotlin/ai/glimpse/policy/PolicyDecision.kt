@@ -1,9 +1,41 @@
 package ai.glimpse.policy
 
 /**
- * Context for policy evaluation: spend history, caps, and trust settings.
+ * Explicit evaluation phase for [PolicyEngine.evaluate].
+ *
+ * Every caller must explicitly choose a phase:
+ * - [PLAN]: The [TaskSpec] has just been compiled (before a live cart or bill exists).
+ *   A T2 or T3 money-moving intent with `amountPaise == null` returns its normal tier gate,
+ *   meaning "proceed to build the cart; a [PAYMENT] check must follow".
+ *   **Never reuse a [PLAN] decision to authorize payment.**
+ * - [PAYMENT]: Immediately before the payment or submit step, using the live screen/API
+ *   [PolicyContext.amountPaise] and [PolicyContext.merchant]. A money-moving intent with
+ *   `amountPaise == null` fails closed with `Refuse(amount_unknown)`.
+ */
+enum class EvaluationPhase {
+    PLAN,
+    PAYMENT,
+}
+
+/**
+ * Context for policy evaluation: phase, live transaction amount/merchant, spend history, caps, and trust settings.
  */
 data class PolicyContext(
+    /** Required evaluation phase ([EvaluationPhase.PLAN] vs [EvaluationPhase.PAYMENT]). */
+    val evaluationPhase: EvaluationPhase,
+
+    /**
+     * Proposed transaction amount in paise, derived from the live screen or API
+     * (never from the LLM). Required in [EvaluationPhase.PAYMENT] for money-moving intents.
+     */
+    val amountPaise: Paise? = null,
+
+    /**
+     * Verified merchant identifier from the executor, live screen, or API
+     * (never from `TaskSpec.provider.preferred`).
+     */
+    val merchant: String? = null,
+
     /** Total spend so far today, in paise. */
     val spendTodayPaise: Paise = Paise.ZERO,
 

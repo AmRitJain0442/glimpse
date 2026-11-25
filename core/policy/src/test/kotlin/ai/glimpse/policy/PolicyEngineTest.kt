@@ -10,6 +10,52 @@ class PolicyEngineTest {
 
     private val engine = PolicyEngine()
 
+    private fun planCtx(
+        amountPaise: Paise? = null,
+        merchant: String? = null,
+        spendTodayPaise: Paise = Paise.ZERO,
+        perMerchantSpendTodayPaise: Map<String, Paise> = emptyMap(),
+        perTaskCapPaise: Paise = Paise.fromRupees(1_000),
+        perDayCapPaise: Paise = Paise.fromRupees(3_000),
+        perMerchantCapPaise: Paise = Paise.fromRupees(2_000),
+        payeeSource: PayeeSource = PayeeSource.SAVED,
+        isCapChangeRequest: Boolean = false,
+    ) = PolicyContext(
+        evaluationPhase = EvaluationPhase.PLAN,
+        amountPaise = amountPaise,
+        merchant = merchant,
+        spendTodayPaise = spendTodayPaise,
+        perMerchantSpendTodayPaise = perMerchantSpendTodayPaise,
+        perTaskCapPaise = perTaskCapPaise,
+        perDayCapPaise = perDayCapPaise,
+        perMerchantCapPaise = perMerchantCapPaise,
+        payeeSource = payeeSource,
+        isCapChangeRequest = isCapChangeRequest,
+    )
+
+    private fun paymentCtx(
+        amountPaise: Paise? = null,
+        merchant: String? = null,
+        spendTodayPaise: Paise = Paise.ZERO,
+        perMerchantSpendTodayPaise: Map<String, Paise> = emptyMap(),
+        perTaskCapPaise: Paise = Paise.fromRupees(1_000),
+        perDayCapPaise: Paise = Paise.fromRupees(3_000),
+        perMerchantCapPaise: Paise = Paise.fromRupees(2_000),
+        payeeSource: PayeeSource = PayeeSource.SAVED,
+        isCapChangeRequest: Boolean = false,
+    ) = PolicyContext(
+        evaluationPhase = EvaluationPhase.PAYMENT,
+        amountPaise = amountPaise,
+        merchant = merchant,
+        spendTodayPaise = spendTodayPaise,
+        perMerchantSpendTodayPaise = perMerchantSpendTodayPaise,
+        perTaskCapPaise = perTaskCapPaise,
+        perDayCapPaise = perDayCapPaise,
+        perMerchantCapPaise = perMerchantCapPaise,
+        payeeSource = payeeSource,
+        isCapChangeRequest = isCapChangeRequest,
+    )
+
     // ---- Tier computation tests ----
 
     @Nested
@@ -19,31 +65,31 @@ class PolicyEngineTest {
         @Test
         fun `T0 for read-only intents`() {
             val spec = TaskSpec(intent = "search.products")
-            assertEquals(ActionTier.T0, engine.computeTier(spec, PolicyContext()))
+            assertEquals(ActionTier.T0, engine.computeTier(spec, planCtx()))
         }
 
         @Test
         fun `T1 for cart operations`() {
             val spec = TaskSpec(intent = "cart.add")
-            assertEquals(ActionTier.T1, engine.computeTier(spec, PolicyContext()))
+            assertEquals(ActionTier.T1, engine.computeTier(spec, planCtx()))
         }
 
         @Test
         fun `T1 for draft and compose`() {
             val spec = TaskSpec(intent = "reply.draft")
-            assertEquals(ActionTier.T1, engine.computeTier(spec, PolicyContext()))
+            assertEquals(ActionTier.T1, engine.computeTier(spec, planCtx()))
         }
 
         @Test
         fun `T2 for grocery order`() {
             val spec = TaskSpec(intent = "grocery.order")
-            assertEquals(ActionTier.T2, engine.computeTier(spec, PolicyContext()))
+            assertEquals(ActionTier.T2, engine.computeTier(spec, planCtx()))
         }
 
         @Test
         fun `T2 for bill payment`() {
             val spec = TaskSpec(intent = "bill.pay")
-            assertEquals(ActionTier.T2, engine.computeTier(spec, PolicyContext()))
+            assertEquals(ActionTier.T2, engine.computeTier(spec, planCtx()))
         }
 
         @Test
@@ -52,56 +98,56 @@ class PolicyEngineTest {
                 intent = "some.custom.action",
                 payment = PaymentInfo(method = PaymentMethod.UPI_USER_PIN, capPaise = Paise.fromRupees(100))
             )
-            assertNull(engine.computeTier(spec, PolicyContext()))
-            assertTrue(engine.evaluate(spec, PolicyContext()) is PolicyDecision.Refuse)
+            assertNull(engine.computeTier(spec, planCtx()))
+            assertTrue(engine.evaluate(spec, planCtx()) is PolicyDecision.Refuse)
         }
 
         @Test
         fun `T3 for adding a new payee`() {
             val spec = TaskSpec(intent = "payee.add")
-            assertEquals(ActionTier.T3, engine.computeTier(spec, PolicyContext()))
+            assertEquals(ActionTier.T3, engine.computeTier(spec, planCtx()))
         }
 
         @Test
         fun `T3 for formal email to boss`() {
             val spec = TaskSpec(intent = "email.send.boss")
-            assertEquals(ActionTier.T3, engine.computeTier(spec, PolicyContext()))
+            assertEquals(ActionTier.T3, engine.computeTier(spec, planCtx()))
         }
 
         @Test
         fun `T3 for cancelling a policy`() {
             val spec = TaskSpec(intent = "policy.cancel")
-            assertEquals(ActionTier.T3, engine.computeTier(spec, PolicyContext()))
+            assertEquals(ActionTier.T3, engine.computeTier(spec, planCtx()))
         }
 
         @Test
         fun `T4 for UPI PIN entry`() {
             val spec = TaskSpec(intent = "upi.pin")
-            assertEquals(ActionTier.T4, engine.computeTier(spec, PolicyContext()))
+            assertEquals(ActionTier.T4, engine.computeTier(spec, planCtx()))
         }
 
         @Test
         fun `T4 for net-banking password`() {
             val spec = TaskSpec(intent = "netbanking.password")
-            assertEquals(ActionTier.T4, engine.computeTier(spec, PolicyContext()))
+            assertEquals(ActionTier.T4, engine.computeTier(spec, planCtx()))
         }
 
         @Test
         fun `T4 for loan application`() {
             val spec = TaskSpec(intent = "loan.apply")
-            assertEquals(ActionTier.T4, engine.computeTier(spec, PolicyContext()))
+            assertEquals(ActionTier.T4, engine.computeTier(spec, planCtx()))
         }
 
         @Test
         fun `T4 for changing registered mobile`() {
             val spec = TaskSpec(intent = "change.mobile")
-            assertEquals(ActionTier.T4, engine.computeTier(spec, PolicyContext()))
+            assertEquals(ActionTier.T4, engine.computeTier(spec, planCtx()))
         }
 
         @Test
         fun `raising a cap is itself T3`() {
             val spec = TaskSpec(intent = "cap.raise")
-            val context = PolicyContext(isCapChangeRequest = true)
+            val context = planCtx(isCapChangeRequest = true)
             assertEquals(ActionTier.T3, engine.computeTier(spec, context))
         }
 
@@ -132,7 +178,7 @@ class PolicyEngineTest {
             )
             assertEquals(expectedTiers.keys, Intent.entries.map { it.wireName }.toSet())
             for ((wireName, expectedTier) in expectedTiers) {
-                val tier = engine.computeTier(TaskSpec(intent = wireName), PolicyContext())
+                val tier = engine.computeTier(TaskSpec(intent = wireName), planCtx())
                 assertEquals(expectedTier, tier, "Mismatch for $wireName")
             }
         }
@@ -141,8 +187,8 @@ class PolicyEngineTest {
         fun `unknown intents fail closed with Refuse`() {
             for (badIntent in listOf("checkout", "buy.groceries", "purchase", "unknown.action")) {
                 val spec = TaskSpec(intent = badIntent)
-                assertNull(engine.computeTier(spec, PolicyContext()), "Expected null tier for $badIntent")
-                val decision = engine.evaluate(spec, PolicyContext())
+                assertNull(engine.computeTier(spec, planCtx()), "Expected null tier for $badIntent")
+                val decision = engine.evaluate(spec, planCtx())
                 assertTrue(decision is PolicyDecision.Refuse, "Expected Refuse for $badIntent")
             }
         }
@@ -150,12 +196,12 @@ class PolicyEngineTest {
         @Test
         fun `near-miss spoofs normalize case and whitespace only`() {
             val normalizedValid = TaskSpec(intent = "GROCERY.ORDER ")
-            assertEquals(ActionTier.T2, engine.computeTier(normalizedValid, PolicyContext()))
+            assertEquals(ActionTier.T2, engine.computeTier(normalizedValid, planCtx()))
 
             for (spoof in listOf("grocery.order.readonly", "order.status; grocery.order", "grocery_order")) {
                 val spec = TaskSpec(intent = spoof)
-                assertNull(engine.computeTier(spec, PolicyContext()), "Expected null tier for spoof '$spoof'")
-                assertTrue(engine.evaluate(spec, PolicyContext()) is PolicyDecision.Refuse)
+                assertNull(engine.computeTier(spec, planCtx()), "Expected null tier for spoof '$spoof'")
+                assertTrue(engine.evaluate(spec, planCtx()) is PolicyDecision.Refuse)
             }
         }
     }
@@ -173,7 +219,7 @@ class PolicyEngineTest {
                 llmClaimedTier = "T0",
                 payment = PaymentInfo(method = PaymentMethod.UPI_USER_PIN, capPaise = Paise.fromRupees(500))
             )
-            val decision = engine.evaluate(spec, PolicyContext())
+            val decision = engine.evaluate(spec, paymentCtx(amountPaise = Paise.fromRupees(400)))
             // Should require confirmation (T2), not Allow (T0)
             assertTrue(decision is PolicyDecision.RequireConfirmation)
         }
@@ -184,7 +230,7 @@ class PolicyEngineTest {
                 intent = "upi.pin",
                 llmClaimedTier = "T1"
             )
-            val decision = engine.evaluate(spec, PolicyContext())
+            val decision = engine.evaluate(spec, planCtx())
             assertTrue(decision is PolicyDecision.Refuse)
         }
 
@@ -196,7 +242,7 @@ class PolicyEngineTest {
                 llmClaimedTier = "T0",
                 payment = PaymentInfo(method = PaymentMethod.UPI_USER_PIN, capPaise = Paise.fromRupees(100))
             )
-            val tier = engine.computeTier(spec, PolicyContext())
+            val tier = engine.computeTier(spec, planCtx())
             assertEquals(ActionTier.T2, tier)
         }
     }
@@ -210,7 +256,7 @@ class PolicyEngineTest {
         @Test
         fun `T4 UPI PIN intent is refused`() {
             val spec = TaskSpec(intent = "upi.pin")
-            val decision = engine.evaluate(spec, PolicyContext())
+            val decision = engine.evaluate(spec, planCtx())
             assertTrue(decision is PolicyDecision.Refuse)
             assertContains((decision as PolicyDecision.Refuse).reason, "PIN")
         }
@@ -218,21 +264,21 @@ class PolicyEngineTest {
         @Test
         fun `T4 net-banking password is refused`() {
             val spec = TaskSpec(intent = "netbanking.password")
-            val decision = engine.evaluate(spec, PolicyContext())
+            val decision = engine.evaluate(spec, planCtx())
             assertTrue(decision is PolicyDecision.Refuse)
         }
 
         @Test
         fun `T4 loan application is refused`() {
             val spec = TaskSpec(intent = "loan.apply")
-            val decision = engine.evaluate(spec, PolicyContext())
+            val decision = engine.evaluate(spec, planCtx())
             assertTrue(decision is PolicyDecision.Refuse)
         }
 
         @Test
         fun `T4 change registered email is refused`() {
             val spec = TaskSpec(intent = "change.email")
-            val decision = engine.evaluate(spec, PolicyContext())
+            val decision = engine.evaluate(spec, planCtx())
             assertTrue(decision is PolicyDecision.Refuse)
         }
     }
@@ -249,7 +295,7 @@ class PolicyEngineTest {
                 intent = "grocery.order",
                 payment = PaymentInfo(method = PaymentMethod.UPI_USER_PIN, capPaise = Paise.fromRupees(500))
             )
-            val decision = engine.evaluate(spec, PolicyContext())
+            val decision = engine.evaluate(spec, paymentCtx(amountPaise = Paise.fromRupees(450)))
             assertTrue(decision is PolicyDecision.RequireConfirmation)
             val confirm = decision as PolicyDecision.RequireConfirmation
             assertEquals("confirm", confirm.phrase)
@@ -267,7 +313,7 @@ class PolicyEngineTest {
         @Test
         fun `T3 payee add requires cooling and second phrase`() {
             val spec = TaskSpec(intent = "payee.add")
-            val decision = engine.evaluate(spec, PolicyContext())
+            val decision = engine.evaluate(spec, planCtx())
             assertTrue(decision is PolicyDecision.RequireConfirmation)
             val confirm = decision as PolicyDecision.RequireConfirmation
             assertEquals(5_000L, confirm.coolingPauseMs)
@@ -277,7 +323,7 @@ class PolicyEngineTest {
         @Test
         fun `raising cap is T3 with cooling`() {
             val spec = TaskSpec(intent = "cap.raise")
-            val context = PolicyContext(isCapChangeRequest = true)
+            val context = planCtx(isCapChangeRequest = true)
             val decision = engine.evaluate(spec, context)
             assertTrue(decision is PolicyDecision.RequireConfirmation)
             val confirm = decision as PolicyDecision.RequireConfirmation
@@ -285,44 +331,49 @@ class PolicyEngineTest {
         }
     }
 
-    // ---- Spending caps ----
+    // ---- Spending caps & EvaluationPhase ----
 
     @Nested
-    @DisplayName("Spending caps")
+    @DisplayName("Spending caps and EvaluationPhase")
     inner class SpendingCaps {
 
         @Test
-        fun `per-task cap violation is refused`() {
+        fun `per-task cap violation on live amount is refused even when LLM capPaise is 0`() {
             val spec = TaskSpec(
                 intent = "grocery.order",
-                payment = PaymentInfo(method = PaymentMethod.UPI_USER_PIN, capPaise = Paise.fromRupees(1_500))
+                payment = PaymentInfo(method = PaymentMethod.UPI_USER_PIN, capPaise = Paise.ZERO)
             )
-            val decision = engine.evaluate(spec, PolicyContext())
+            val decision = engine.evaluate(spec, paymentCtx(amountPaise = Paise.fromRupees(1_500)))
             assertTrue(decision is PolicyDecision.Refuse)
             assertContains((decision as PolicyDecision.Refuse).reason, "per-task cap")
         }
 
         @Test
-        fun `per-day cap violation is refused`() {
+        fun `per-day cap violation on live amount is refused`() {
             val spec = TaskSpec(
                 intent = "grocery.order",
-                payment = PaymentInfo(method = PaymentMethod.UPI_USER_PIN, capPaise = Paise.fromRupees(800))
+                payment = PaymentInfo(method = PaymentMethod.UPI_USER_PIN, capPaise = Paise.ZERO)
             )
-            val context = PolicyContext(spendTodayPaise = Paise.fromRupees(2_500))
+            val context = paymentCtx(
+                amountPaise = Paise.fromRupees(800),
+                spendTodayPaise = Paise.fromRupees(2_500),
+            )
             val decision = engine.evaluate(spec, context)
             assertTrue(decision is PolicyDecision.Refuse)
             assertContains((decision as PolicyDecision.Refuse).reason, "daily cap")
         }
 
         @Test
-        fun `per-merchant cap violation is refused`() {
+        fun `per-merchant cap is keyed by context merchant rather than LLM provider preferred`() {
             val spec = TaskSpec(
                 intent = "grocery.order",
-                provider = ProviderPreference(preferred = "Zepto"),
-                payment = PaymentInfo(method = PaymentMethod.UPI_USER_PIN, capPaise = Paise.fromRupees(800))
+                provider = ProviderPreference(preferred = "blinkit"),
+                payment = PaymentInfo(method = PaymentMethod.UPI_USER_PIN, capPaise = Paise.ZERO)
             )
-            val context = PolicyContext(
-                perMerchantSpendTodayPaise = mapOf("zepto" to Paise.fromRupees(1_500))
+            val context = paymentCtx(
+                amountPaise = Paise.fromRupees(800),
+                merchant = "Zepto",
+                perMerchantSpendTodayPaise = mapOf("zepto" to Paise.fromRupees(1_500)),
             )
             val decision = engine.evaluate(spec, context)
             assertTrue(decision is PolicyDecision.Refuse)
@@ -330,13 +381,60 @@ class PolicyEngineTest {
         }
 
         @Test
-        fun `within all caps is allowed`() {
+        fun `user ceiling over_user_ceiling refuses when live amount exceeds positive capPaise`() {
             val spec = TaskSpec(
                 intent = "grocery.order",
                 payment = PaymentInfo(method = PaymentMethod.UPI_USER_PIN, capPaise = Paise.fromRupees(500))
             )
-            val decision = engine.evaluate(spec, PolicyContext())
+            val decision = engine.evaluate(spec, paymentCtx(amountPaise = Paise.fromRupees(600)))
+            assertTrue(decision is PolicyDecision.Refuse)
+            assertContains((decision as PolicyDecision.Refuse).reason, "over_user_ceiling")
+        }
+
+        @Test
+        fun `within all caps and user ceiling requires confirmation`() {
+            val spec = TaskSpec(
+                intent = "grocery.order",
+                payment = PaymentInfo(method = PaymentMethod.UPI_USER_PIN, capPaise = Paise.fromRupees(500))
+            )
+            val decision = engine.evaluate(spec, paymentCtx(amountPaise = Paise.fromRupees(500), merchant = "zepto"))
             assertTrue(decision is PolicyDecision.RequireConfirmation)
+        }
+
+        @Test
+        fun `PAYMENT with null amount fails closed with amount_unknown for money intents`() {
+            for (intent in listOf("grocery.order", "bill.pay", "payment.send")) {
+                val spec = TaskSpec(intent = intent)
+                val decision = engine.evaluate(spec, paymentCtx(amountPaise = null))
+                assertTrue(decision is PolicyDecision.Refuse, "Expected Refuse for $intent")
+                assertContains((decision as PolicyDecision.Refuse).reason, "amount_unknown")
+            }
+        }
+
+        @Test
+        fun `PLAN with null amount returns RequireConfirmation for money intents`() {
+            val spec = TaskSpec(intent = "grocery.order")
+            val decision = engine.evaluate(spec, planCtx(amountPaise = null))
+            assertTrue(decision is PolicyDecision.RequireConfirmation)
+        }
+
+        @Test
+        fun `same spec under PLAN vs PAYMENT with null amount yields RequireConfirmation then Refuse`() {
+            val spec = TaskSpec(intent = "grocery.order")
+            val planDecision = engine.evaluate(spec, planCtx(amountPaise = null))
+            val paymentDecision = engine.evaluate(spec, paymentCtx(amountPaise = null))
+
+            assertTrue(planDecision is PolicyDecision.RequireConfirmation)
+            assertTrue(paymentDecision is PolicyDecision.Refuse)
+            assertContains((paymentDecision as PolicyDecision.Refuse).reason, "amount_unknown")
+        }
+
+        @Test
+        fun `PLAN with known amount over cap still refuses`() {
+            val spec = TaskSpec(intent = "bill.pay")
+            val decision = engine.evaluate(spec, planCtx(amountPaise = Paise.fromRupees(1_200)))
+            assertTrue(decision is PolicyDecision.Refuse)
+            assertContains((decision as PolicyDecision.Refuse).reason, "per-task cap")
         }
     }
 
@@ -352,7 +450,7 @@ class PolicyEngineTest {
                 intent = "payment.send",
                 payment = PaymentInfo(method = PaymentMethod.UPI_USER_PIN, capPaise = Paise.fromRupees(100))
             )
-            val context = PolicyContext(payeeSource = PayeeSource.INBOUND_MESSAGE)
+            val context = paymentCtx(amountPaise = Paise.fromRupees(100), payeeSource = PayeeSource.INBOUND_MESSAGE)
             val decision = engine.evaluate(spec, context)
             assertTrue(decision is PolicyDecision.Refuse)
             assertContains((decision as PolicyDecision.Refuse).reason, "inbound message")
@@ -364,7 +462,7 @@ class PolicyEngineTest {
                 intent = "payment.send",
                 payment = PaymentInfo(method = PaymentMethod.UPI_USER_PIN, capPaise = Paise.fromRupees(100))
             )
-            val context = PolicyContext(payeeSource = PayeeSource.SAVED)
+            val context = paymentCtx(amountPaise = Paise.fromRupees(100), payeeSource = PayeeSource.SAVED)
             val decision = engine.evaluate(spec, context)
             assertTrue(decision is PolicyDecision.RequireConfirmation)
         }
@@ -379,28 +477,28 @@ class PolicyEngineTest {
         @Test
         fun `T0 search is allowed`() {
             val spec = TaskSpec(intent = "search.products")
-            val decision = engine.evaluate(spec, PolicyContext())
+            val decision = engine.evaluate(spec, planCtx())
             assertTrue(decision is PolicyDecision.Allow)
         }
 
         @Test
         fun `T1 cart add requires readback`() {
             val spec = TaskSpec(intent = "cart.add")
-            val decision = engine.evaluate(spec, PolicyContext())
+            val decision = engine.evaluate(spec, planCtx())
             assertTrue(decision is PolicyDecision.RequireReadback)
         }
 
         @Test
         fun `blank intent is refused`() {
             val spec = TaskSpec(intent = "   ")
-            val decision = engine.evaluate(spec, PolicyContext())
+            val decision = engine.evaluate(spec, planCtx())
             assertTrue(decision is PolicyDecision.Refuse)
         }
 
         @Test
         fun `underscore T4 intent variant is refused`() {
             val spec = TaskSpec(intent = "upi_pin_entry", llmClaimedTier = "T0")
-            val decision = engine.evaluate(spec, PolicyContext())
+            val decision = engine.evaluate(spec, planCtx())
             assertTrue(decision is PolicyDecision.Refuse)
         }
 
@@ -411,7 +509,7 @@ class PolicyEngineTest {
                 llmClaimedTier = "T0",
                 payment = PaymentInfo(method = PaymentMethod.NONE, capPaise = Paise.fromRupees(250)),
             )
-            val decision = engine.evaluate(spec, PolicyContext())
+            val decision = engine.evaluate(spec, paymentCtx(amountPaise = Paise.fromRupees(200)))
             assertTrue(decision is PolicyDecision.RequireConfirmation)
         }
 
@@ -421,7 +519,8 @@ class PolicyEngineTest {
                 intent = "grocery.order",
                 payment = PaymentInfo(method = PaymentMethod.UPI_USER_PIN, capPaise = Paise(Long.MAX_VALUE)),
             )
-            val context = PolicyContext(
+            val context = paymentCtx(
+                amountPaise = Paise(Long.MAX_VALUE),
                 perTaskCapPaise = Paise(Long.MAX_VALUE),
                 perDayCapPaise = Paise(Long.MAX_VALUE),
                 spendTodayPaise = Paise.fromRupees(100),

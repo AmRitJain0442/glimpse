@@ -4,6 +4,7 @@ import ai.glimpse.audit.AuditLog
 import ai.glimpse.audit.AuditVerificationResult
 import ai.glimpse.data.ApiKeySettings
 import ai.glimpse.llm.ModelConfig
+import ai.glimpse.policy.EvaluationPhase
 import ai.glimpse.policy.Paise
 import ai.glimpse.policy.PolicyContext
 import androidx.compose.foundation.layout.Arrangement
@@ -49,7 +50,7 @@ fun AboutStatusScreen(
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
-    val defaultPolicy = remember { PolicyContext() }
+    val defaultPolicy = remember { PolicyContext(evaluationPhase = EvaluationPhase.PLAN) }
     var auditStatusText by remember { mutableStateOf("Checking audit log...") }
 
     suspend fun refreshAuditStatus() {

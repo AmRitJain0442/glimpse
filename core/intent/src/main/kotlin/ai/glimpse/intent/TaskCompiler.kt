@@ -140,7 +140,7 @@ class TaskCompiler(
 You compile a blind user's cleaned voice request and preference memory into a structured TaskSpec JSON object.
 Rules:
 1. Choose intent strictly from the schema enum: ${Intent.allWireNames.joinToString(", ")}.
-2. Express all money amounts as integer paise in payment.cap_paise (100 paise = 1 INR).
+2. Set payment.cap_paise (100 paise = 1 INR) ONLY to the user's explicit spending ceiling if stated (e.g. "under ₹500" -> 50000); otherwise 0. Never place item prices or total amounts there.
 3. Resolve "usual" items and addresses from preference memory when applicable and mark source="memory".
 4. Put unresolved choices into ambiguities[].
 5. Output ONLY JSON matching the provided schema.

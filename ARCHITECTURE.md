@@ -49,8 +49,10 @@ TaskCompiler (GeminiRestClient + strict JSON schema + PreferenceMemory)
         │  Produces TaskSpec (forces tier = null; rejects malformed JSON / negative paise)
         ▼
 PolicyEngine.evaluate(spec, context)   ◄── Deterministic (never trusts LLM tier)
+        │  Requires EvaluationPhase.PLAN (cart prep) or EvaluationPhase.PAYMENT (live screen/API amountPaise & merchant).
+        │  PLAN decisions must NEVER be reused to authorize payment; executor must re-evaluate with PAYMENT.
         │
-        ├─► T4 / Inbound-message payee / Cap exceeded ──► PolicyDecision.Refuse
+        ├─► T4 / Unknown intent / Inbound payee (T2/T3) / Cap exceeded / PAYMENT amount_unknown ──► PolicyDecision.Refuse
         ├─► T0 ─────────────────────────────────────────► PolicyDecision.Allow
         ├─► T1 ─────────────────────────────────────────► PolicyDecision.RequireReadback (undo window)
         ├─► T2 ─────────────────────────────────────────► PolicyDecision.RequireConfirmation
@@ -62,7 +64,7 @@ AuditLog (SHA-256 hash chain + per-line AuditCipher via KeystoreAesGcmCipher -> 
 
 ### Key Invariants
 1. **Integer paise everywhere:** All currency values (`Paise`) use `Long` integer paise; formatting (`ReadbackTemplate` and `AuditLog.speakable`) uses Indian `XX,XX,XXX` digit grouping.
-2. **Tier spoofing protection:** `TaskCompiler` clears any `tier` field emitted by the LLM (`null`), and `PolicyEngine.computeTier` derives `ActionTier` solely from normalized intent identifiers, payment fields, and `PolicyContext`.
+2. **Tier spoofing & two-phase money protection:** `TaskCompiler` clears any `tier` field emitted by the LLM (`null`), and `PolicyEngine.computeTier` derives `ActionTier` solely from the closed `Intent` registry, payment fields, and `PolicyContext`. Every evaluation requires `EvaluationPhase.PLAN` or `EvaluationPhase.PAYMENT`; `PLAN` decisions cannot authorize payment, and `PAYMENT` fails closed (`amount_unknown`) whenever `amountPaise` is absent. Spending caps are always evaluated against live `context.amountPaise` and `context.merchant`, never against the LLM's `capPaise` ceiling (which is enforced additionally as `over_user_ceiling`).
 3. **Key material never touches disk unencrypted or logs:** `ApiKeyStore` encrypts keys using `KeystoreAesGcmCipher` (custom `AES/GCM/NoPadding` with randomized 12-byte IVs backed by `AndroidKeyStore`, avoiding deprecated `security-crypto`) before writing to Jetpack DataStore.
 4. **Tamper-evident auditability:** `AuditLog.verify()` validates sequence numbers (`0..N-1`), genesis linkage, `prevHash` continuity, and SHA-256 digests over canonical JSON fields, detecting edits, insertions, deletions, and reorderings.
 
