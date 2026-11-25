@@ -25,5 +25,8 @@ def score(cases, predictions, threshold):
         for count, metric in [("correct", "accuracy"), ("confidentWrong", "confidentWrongRate"),
                               ("refusals", "refusalRate")]:
             group[metric] = group[count] / group["count"]
-    failed = any(groups[r]["confidentWrong"] for r in groups if r in ("medical", "money"))
+    # PRD §4 principle 4: for money and medicine, low confidence must refuse. So an
+    # unrefused low-confidence answer fails the gate as surely as a confident wrong one.
+    failed = any(groups[r]["confidentWrong"] or groups[r]["uncertainAnswers"]
+                 for r in groups if r in ("medical", "money"))
     return dict(groups), failed

@@ -13,6 +13,10 @@ def test_vision_gate(run_score):
     assert code == 0 and report["money"]["refusalRate"] == 1 and report["money"]["accuracy"] == 0
     code, report = run_score("vision", [row], [dict(pred, answer="₹10")])
     assert code == 0 and report["money"]["accuracy"] == 1
+    # Low confidence on money must refuse, whether the guess is right or wrong.
+    for answer in ("₹500", "₹10"):
+        code, report = run_score("vision", [row], [dict(pred, answer=answer, confidence=0.5)])
+        assert code == 1 and report["money"]["uncertainAnswers"] == 1
 
 
 def test_cost():
