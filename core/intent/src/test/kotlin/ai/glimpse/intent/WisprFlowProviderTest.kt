@@ -103,7 +103,50 @@ class WisprFlowProviderTest {
         assertEquals(2, commit["total_packets"]!!.jsonPrimitive.content.toInt())
 
         val upgradeReq = server.takeRequest()
-        assertEquals("Bearer wf-test-key", upgradeReq.url.queryParameter("api_key"))
+        assertNull(upgradeReq.url.queryParameter("api_key"))
+        assertFalse(upgradeReq.url.toString().contains("wf-test-key"))
+    }
+
+    @Test
+    fun `never includes API key in WebSocket connection URL`() = runBlocking {
+        val receivedMessages = CopyOnWriteArrayList<String>()
+
+        server.enqueue(
+            MockResponse.Builder()
+                .webSocketUpgrade(object : WebSocketListener() {
+                    override fun onMessage(webSocket: WebSocket, text: String) {
+                        receivedMessages.add(text)
+                        val json = Json.parseToJsonElement(text).jsonObject
+                        when (json["type"]?.jsonPrimitive?.content) {
+                            "auth" -> webSocket.send("""{"status":"auth"}""")
+                            "commit" -> {
+                                webSocket.send(
+                                    """{"status":"text","final":true,"body":{"text":"ok","detected_language":"en"}}""",
+                                )
+                                webSocket.close(1000, "final")
+                            }
+                        }
+                    }
+                })
+                .build(),
+        )
+
+        val secretKey = "wf-super-secret-987654"
+        val provider = WisprFlowProvider(
+            apiKeyProvider = { secretKey },
+            endpointUrl = server.url("/api/v1/dash/ws").toString(),
+        )
+
+        provider.transcribe(AudioSource(ByteArray(1_600)), IntentContext())
+
+        val upgradeReq = server.takeRequest()
+        val requestUrl = upgradeReq.url.toString()
+        assertFalse(requestUrl.contains(secretKey), "API key leaked in connection URL: $requestUrl")
+        assertNull(upgradeReq.url.queryParameter("api_key"))
+        assertFalse(provider.buildConnectionUrl(WisprFlowProvider.DEFAULT_WS_ENDPOINT).contains(secretKey))
+
+        val authObj = Json.parseToJsonElement(receivedMessages[0]).jsonObject
+        assertEquals(secretKey, authObj["access_token"]!!.jsonPrimitive.content)
     }
 
     @Test

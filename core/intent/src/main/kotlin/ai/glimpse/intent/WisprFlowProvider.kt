@@ -52,7 +52,7 @@ class WisprFlowProvider(
         val redactedCtx = ContextRedactor.redact(ctx)
         val startNanos = System.nanoTime()
 
-        val wsUrl = buildConnectionUrl(endpointUrl, apiKey)
+        val wsUrl = buildConnectionUrl(endpointUrl)
         val request = Request.Builder().url(wsUrl).build()
 
         val authDeferred = CompletableDeferred<Unit>()
@@ -244,16 +244,18 @@ class WisprFlowProvider(
         return json.encodeToString(JsonObject.serializer(), obj)
     }
 
-    private fun buildConnectionUrl(base: String, apiKey: String): String {
+    internal fun buildConnectionUrl(base: String): String {
+        // TODO(wispr-auth): https://api-docs.wisprflow.ai/websocket_api shows `?api_key=Bearer%20<KEY>`
+        // for browser WebSocket (which lacks headers) alongside `access_token` in the first `"auth"`
+        // message, and does not clarify whether the WS upgrade accepts `auth.access_token` alone without
+        // the query param. Keep credentials strictly in the `"auth"` message to prevent URL/proxy leaks,
+        // and verify against the live endpoint during the week-1 bake-off.
         val httpEquivalent = base
             .replaceFirst("wss://", "https://")
             .replaceFirst("ws://", "http://")
         val parsed = httpEquivalent.toHttpUrlOrNull()
             ?: throw IntentProviderException(id, "Invalid Wispr Flow WebSocket URL")
-        return parsed.newBuilder()
-            .addQueryParameter("api_key", "Bearer $apiKey")
-            .build()
-            .toString()
+        return parsed.toString()
     }
 
     private fun mapAppType(appType: AppType): String = when (appType) {
