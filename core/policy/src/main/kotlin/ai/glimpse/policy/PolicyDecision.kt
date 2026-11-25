@@ -52,7 +52,7 @@ data class PolicyContext(
     val perMerchantCapPaise: Paise = Paise.fromRupees(2_000),
 
     /** Source of the payee for this transaction. */
-    val payeeSource: PayeeSource = PayeeSource.SAVED,
+    val payeeSource: PayeeSource = PayeeSource.UNKNOWN,
 
     /** Whether the user has enabled trusted-contact oversight. */
     val trustedContactEnabled: Boolean = false,

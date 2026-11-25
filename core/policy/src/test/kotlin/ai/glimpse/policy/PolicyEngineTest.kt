@@ -18,7 +18,7 @@ class PolicyEngineTest {
         perTaskCapPaise: Paise = Paise.fromRupees(1_000),
         perDayCapPaise: Paise = Paise.fromRupees(3_000),
         perMerchantCapPaise: Paise = Paise.fromRupees(2_000),
-        payeeSource: PayeeSource = PayeeSource.SAVED,
+        payeeSource: PayeeSource = PayeeSource.UNKNOWN,
         isCapChangeRequest: Boolean = false,
     ) = PolicyContext(
         evaluationPhase = EvaluationPhase.PLAN,
@@ -41,7 +41,7 @@ class PolicyEngineTest {
         perTaskCapPaise: Paise = Paise.fromRupees(1_000),
         perDayCapPaise: Paise = Paise.fromRupees(3_000),
         perMerchantCapPaise: Paise = Paise.fromRupees(2_000),
-        payeeSource: PayeeSource = PayeeSource.SAVED,
+        payeeSource: PayeeSource = PayeeSource.UNKNOWN,
         isCapChangeRequest: Boolean = false,
     ) = PolicyContext(
         evaluationPhase = EvaluationPhase.PAYMENT,
@@ -488,6 +488,39 @@ class PolicyEngineTest {
             val decision = engine.evaluate(spec, context)
             assertTrue(decision is PolicyDecision.RequireConfirmation)
             assertEquals(PolicyReasonCode.SPEND, decision.reasonCode)
+        }
+
+        @Test
+        fun `T0 read message is allowed even when payeeSource is INBOUND_MESSAGE`() {
+            val spec = TaskSpec(intent = "read.message")
+            val context = planCtx(payeeSource = PayeeSource.INBOUND_MESSAGE)
+            val decision = engine.evaluate(spec, context)
+            assertTrue(decision is PolicyDecision.Allow)
+            assertEquals(PolicyReasonCode.READ_ONLY, decision.reasonCode)
+        }
+
+        @Test
+        fun `T1 reply draft requires readback rather than refusal when payeeSource is INBOUND_MESSAGE`() {
+            val spec = TaskSpec(intent = "reply.draft")
+            val context = planCtx(payeeSource = PayeeSource.INBOUND_MESSAGE)
+            val decision = engine.evaluate(spec, context)
+            assertTrue(decision is PolicyDecision.RequireReadback)
+            assertEquals(PolicyReasonCode.REVERSIBLE, decision.reasonCode)
+        }
+
+        @Test
+        fun `T3 payee add from inbound message is refused with INBOUND_PAYEE`() {
+            val spec = TaskSpec(intent = "payee.add")
+            val context = planCtx(payeeSource = PayeeSource.INBOUND_MESSAGE)
+            val decision = engine.evaluate(spec, context)
+            assertTrue(decision is PolicyDecision.Refuse)
+            assertEquals(PolicyReasonCode.INBOUND_PAYEE, decision.reasonCode)
+        }
+
+        @Test
+        fun `PolicyContext payeeSource defaults to UNKNOWN`() {
+            val defaultCtx = PolicyContext(evaluationPhase = EvaluationPhase.PLAN)
+            assertEquals(PayeeSource.UNKNOWN, defaultCtx.payeeSource)
         }
     }
 

@@ -58,8 +58,10 @@ class PolicyEngine {
             )
         }
 
-        // 4. Payee from inbound message is always refused (PRD §9.3)
-        if (context.payeeSource == PayeeSource.INBOUND_MESSAGE) {
+        // 4. Payee from inbound message is refused for money-moving / payee-risk tiers (T2/T3) (PRD §9.3)
+        if ((computedTier == ActionTier.T2 || computedTier == ActionTier.T3) &&
+            context.payeeSource == PayeeSource.INBOUND_MESSAGE
+        ) {
             return PolicyDecision.Refuse(
                 reason = "Payment to a payee sourced from an inbound message (SMS, email, or WhatsApp) is not allowed",
                 reasonCode = PolicyReasonCode.INBOUND_PAYEE,
