@@ -12,6 +12,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 4173 --strictPort",
     "test": "vitest run",
+    "test:a11y": "node scripts/a11y.mjs",
     "screenshots": "node scripts/screenshots.mjs"
   },
   "devDependencies": {

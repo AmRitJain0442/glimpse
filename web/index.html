@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Glimpse: say it, hear it, done</title>
-    <meta name="description" content="Glimpse is a voice-first assistant for blind and low-vision people in India. It sees the screen, does the errand inside apps that ignore your screen reader, and never moves a rupee you didn't hear first." />
+    <meta name="description" content="Glimpse is an Android assistant for blind and low-vision people in India. Ask what’s on screen, find a control, or personalize speech recognition." />
     <meta name="color-scheme" content="light dark" />
     <meta property="og:title" content="Glimpse: say it, hear it, done" />
     <meta property="og:description" content="The assistant that sees and does, for people who can't see the screen. In development, India first." />
@@ -26,7 +26,7 @@
     <!-- glimpse:tokens -->
     <script type="module" src="./src/main.ts"></script>
   </head>
-  <body>
+  <body id="top">
     <a class="skip-link" href="#main">Skip to main content</a>
 
     <header class="site-header">
@@ -48,8 +48,6 @@
         </nav>
 
         <div class="site-tools">
-          <!-- Labels are visually hidden here to fit; the footer repeats these
-               controls with visible labels. -->
           <button type="button" class="tool" data-theme-toggle aria-pressed="false" hidden>
             <g-icon name="moon" class="tool__icon"></g-icon>
             <span class="visually-hidden">Dark theme</span>
@@ -58,8 +56,7 @@
             <g-icon name="pause" class="tool__icon"></g-icon>
             <span class="visually-hidden">Pause animations</span>
           </button>
-          <!-- TODO(founder): the beta link is set in web/.env (VITE_BETA_HREF). -->
-          <a class="button button--primary site-header__cta" href="%VITE_BETA_HREF%">Join the beta</a>
+          <a class="button button--primary site-header__cta" href="#community">Beta plans</a>
           <button type="button" class="tool site-nav__toggle" aria-expanded="false" aria-controls="site-nav" hidden>
             <g-icon name="menu" class="tool__icon"></g-icon>
             <span class="tool__label">Menu</span>
@@ -70,7 +67,6 @@
 
     <main id="main" tabindex="-1">
       <section class="hero" aria-labelledby="hero-title">
-        <canvas class="hero__field" aria-hidden="true"></canvas>
         <div class="wrap hero__inner">
           <div class="hero__copy">
             <p class="eyebrow"><span class="eyebrow__dot" aria-hidden="true"></span>In development · Android with TalkBack · India first</p>
@@ -78,20 +74,140 @@
             <h1 class="hero__title" id="hero-title" data-dot="line">Say it.<br>Hear it.<br>Done.</h1>
             <p class="hero__sub">The assistant that sees and does, for people who can’t see the screen.</p>
             <div class="hero__actions">
-              <!-- TODO(founder): the beta link is set in web/.env (VITE_BETA_HREF). -->
-              <a class="button button--primary button--large" href="%VITE_BETA_HREF%">Join the beta</a>
+              <a class="button button--primary button--large" href="#community">Beta plans</a>
               <a class="button button--ghost button--large" href="#how">See how it works</a>
             </div>
             <p class="hero__note">
-              Glimpse is being built now and nothing here has launched. First comes a closed beta for
-              100 people, run with an NGO partner.
+              Glimpse is in development. The first release is planned as a closed beta with an NGO partner.
             </p>
           </div>
-          <div class="hero__visual">
+          <div class="hero__visual" aria-hidden="true">
             <g-mark class="hero__mark" off></g-mark>
           </div>
         </div>
       </section>
+
+      <section class="section" id="problem" aria-labelledby="problem-title">
+        <div class="wrap">
+          <div class="section__head">
+            <div class="section__title-wrap">
+              <h2 class="section__title" id="problem-title" data-dot>The problem</h2>
+            </div>
+            <p class="section__lede">
+              An unlabelled control can interrupt an errand, a conversation, or a payment. Glimpse helps
+              you understand what’s on your Android screen and find the controls you need.
+            </p>
+          </div>
+
+          <ul class="cards cards--3" role="list">
+            <li class="card">
+              <g-icon name="unlabelled" class="card__icon" off></g-icon>
+              <h3>Apps that ignore your screen reader</h3>
+              <p class="card__quote">“Button. Button. Unlabelled 37.”</p>
+              <p class="card__body">
+                Unlabelled buttons can make it hard to find a cart, a search field, or the next step in a form.
+              </p>
+            </li>
+            <li class="card">
+              <g-icon name="money" class="card__icon" off></g-icon>
+              <h3>Money moments</h3>
+              <p class="card__quote">“Is this ₹500 or ₹100? Is this the right shop?”</p>
+              <p class="card__body">
+                Note denominations, UPI payee names and swapped QR stickers. One mistake costs real money, and
+                too many tools answer with confidence they haven’t earned.
+              </p>
+            </li>
+            <li class="card">
+              <g-icon name="describe" class="card__icon" off></g-icon>
+              <h3>Speech recognition that misses familiar words</h3>
+              <p class="card__quote">“I said Ravi.”</p>
+              <p class="card__body">
+                Names, places and code-switching can be hard for a recognizer. Repeating the same correction
+                every time makes voice input harder to use.
+              </p>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="section" id="how" aria-labelledby="how-title">
+        <div class="wrap">
+          <header class="section__head">
+            <h2 class="section__title" id="how-title" data-dot>How it works</h2>
+            <p class="section__lede">Use Glimpse alongside TalkBack, from the app you already have open.</p>
+          </header>
+          <ol class="command-flow">
+            <li><h3>Hold Volume Down</h3><p>Wait for the listening sound, then ask a question.</p></li>
+            <li><h3>Ask what you need</h3><p>Try “What’s on screen?” or “Where is search?”</p></li>
+            <li><h3>Hear the answer</h3><p>Glimpse reads out a summary or tells you where to find the control.</p></li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="section" id="features" aria-labelledby="features-title">
+        <div class="wrap">
+          <header class="section__head">
+            <h2 class="section__title" id="features-title" data-dot>Features</h2>
+            <p class="section__lede">The Android prototype focuses on screen navigation and speech input.</p>
+          </header>
+          <div class="feature-grid">
+            <article class="card feature-grid__lead">
+              <h3>Screen Sight</h3>
+              <p>Hear a summary of the current screen, locate a control by name, or get help identifying an unlabelled button.</p>
+            </article>
+            <article class="card">
+              <h3>Speak your way</h3>
+              <p>Save important words and confirmed corrections. Patient listening helps on supported Android recognizers.</p>
+            </article>
+            <article class="card">
+              <h3>Designed for TalkBack</h3>
+              <p>Keep TalkBack available while using voice controls, high-contrast themes and reduced motion.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="trust" aria-labelledby="trust-title">
+        <div class="wrap">
+          <header class="section__head">
+            <h2 class="section__title" id="trust-title" data-dot>Trust</h2>
+            <p class="section__lede">You control the microphone and choose whether your speech profile is shared with your speech providers.</p>
+          </header>
+          <ul class="cards cards--3" role="list">
+            <li class="card"><h3>Protected screens</h3><p>Screen Sight blocks screenshot uploads on sensitive banking and payment screens.</p></li>
+            <li class="card"><h3>Personal corrections</h3><p>Only the phrases you save become part of your speech profile. You can export or delete them in Settings.</p></li>
+            <li class="card"><h3>Future payment controls</h3><p>Planned ordering flows require a read-back and explicit confirmation before spending. You enter your own payment PIN.</p></li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="section" id="community" aria-labelledby="community-title">
+        <div class="wrap">
+          <div class="community-panel">
+            <h2 class="section__title" id="community-title" data-dot>Closed beta</h2>
+            <p>We plan to test with blind and low-vision Android users in India, including people with speech differences. Registration will open when the beta partner and dates are confirmed.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="faq" aria-labelledby="faq-title">
+        <div class="wrap">
+          <header class="section__head">
+            <h2 class="section__title" id="faq-title" data-dot>FAQ</h2>
+          </header>
+          <div class="faq">
+            <details><summary>Does Glimpse replace TalkBack?</summary><p>Glimpse works alongside TalkBack. You can keep using TalkBack to navigate and use Glimpse when you need more context.</p></details>
+            <details><summary>Can Glimpse place an order today?</summary><p>The current prototype summarizes screens and locates controls. Ordering and payments are planned features.</p></details>
+            <details><summary>Which devices are supported?</summary><p>The prototype targets Android 11 and later. Some speech features depend on the Android version and the recognizer installed on your device.</p></details>
+          </div>
+        </div>
+      </section>
     </main>
+    <footer class="site-footer">
+      <div class="wrap site-footer__inner">
+        <a class="brand" href="#top"><g-mark class="brand__mark"></g-mark><span class="brand__word" data-dot>Glimpse</span></a>
+        <a class="prose-link" href="#top">Back to top</a>
+      </div>
+    </footer>
   </body>
 </html>

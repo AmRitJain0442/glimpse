@@ -1,0 +1,177 @@
+/* Content sections: shared section frame, cards. */
+
+.section {
+  padding-block: var(--space-8);
+}
+
+.section__head {
+  display: grid;
+  gap: var(--space-5);
+  padding-block-start: var(--space-5);
+  border-block-start: 1px solid var(--color-outline);
+  margin-block-end: var(--space-7);
+}
+
+@media (width >= 60rem) {
+  .section__head {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    align-items: end;
+    column-gap: var(--space-7);
+  }
+}
+
+.section__title-wrap {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.section__title {
+  --pitch-max: clamp(0.3125rem, 0.2rem + 0.5vw, 0.5625rem);
+}
+
+.section__lede {
+  max-width: var(--measure);
+  color: var(--color-on-surface-variant);
+  font-size: var(--text-lg);
+}
+
+.section__note {
+  max-width: var(--measure);
+  margin-block-start: var(--space-6);
+  color: var(--color-on-surface-variant);
+}
+
+/* Lists styled as cards keep list semantics: role="list" in the markup
+   restores it in Safari, which drops it when list-style is none. */
+.cards {
+  display: grid;
+  gap: var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+@media (width >= 48rem) {
+  .cards--3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: var(--space-5);
+  border: 1px solid var(--color-outline);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+@media (width >= 48rem) {
+  .card {
+    padding: var(--space-6);
+  }
+}
+
+.card__icon {
+  --px: 0.4375rem;
+}
+
+.card__quote {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.card__body {
+  color: var(--color-on-surface-variant);
+}
+
+/* Links inside body copy: underlined, body colour, so they meet AAA contrast. */
+.prose-link {
+  color: var(--color-on-background);
+  font-weight: 700;
+}
+
+.command-flow {
+  display: grid;
+  gap: var(--space-5);
+  padding-inline-start: var(--space-6);
+}
+
+.command-flow li {
+  padding-inline-start: var(--space-3);
+}
+
+.command-flow li::marker {
+  color: var(--color-primary);
+  font: 700 var(--text-lg) var(--font-mono);
+}
+
+.command-flow p,
+.faq p {
+  margin-block-start: var(--space-2);
+  max-width: var(--measure);
+  color: var(--color-on-surface-variant);
+}
+
+.feature-grid {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.feature-grid__lead {
+  background: var(--color-surface-variant);
+}
+
+@media (width >= 48rem) {
+  .feature-grid {
+    grid-template-columns: 1.3fr 1fr;
+  }
+
+  .feature-grid__lead {
+    grid-row: span 2;
+    justify-content: end;
+  }
+}
+
+.community-panel {
+  display: grid;
+  gap: var(--space-5);
+  padding: clamp(1.5rem, 5vw, 4rem);
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.community-panel p {
+  max-width: var(--measure);
+  font-size: var(--text-lg);
+}
+
+.faq details {
+  padding: var(--space-4) 0;
+  border-block-end: 1px solid var(--color-outline);
+}
+
+.faq summary {
+  min-height: 48px;
+  padding-block: var(--space-3);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.site-footer {
+  padding-block: var(--space-5);
+  border-block-start: 1px solid var(--color-outline);
+}
+
+.site-footer__inner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-4);
+}

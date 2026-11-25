@@ -32,6 +32,13 @@ export function initDotReveal(): void {
   );
   for (const heading of headings) observer.observe(heading);
 
+  window.addEventListener('glimpse:motionchange', () => {
+    if (!motionAllowed()) {
+      observer.disconnect();
+      lightAll();
+    }
+  });
+
   // Before printing, light everything that hasn't been scrolled to yet.
   window.addEventListener('beforeprint', lightAll);
 }
