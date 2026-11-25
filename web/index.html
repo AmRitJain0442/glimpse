@@ -5,10 +5,37 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Glimpse: say it, hear it, done</title>
     <meta name="description" content="Glimpse is a voice-first assistant for blind and low-vision people in India. It sees the screen, does the errand inside apps that ignore your screen reader, and never moves a rupee you didn't hear first." />
+    <meta name="color-scheme" content="light dark" />
+    <!-- Runs before first paint so a stored theme or motion choice never flashes. -->
+    <script>
+      (function () {
+        var root = document.documentElement;
+        root.classList.add('js');
+        try {
+          var theme = localStorage.getItem('glimpse-theme');
+          if (theme === 'light' || theme === 'dark') root.setAttribute('data-theme', theme);
+          if (localStorage.getItem('glimpse-motion') === 'off') root.setAttribute('data-motion', 'off');
+        } catch (e) {}
+      })();
+    </script>
+    <!-- glimpse:tokens -->
     <script type="module" src="./src/main.ts"></script>
   </head>
   <body>
-    <main id="main">
+    <a class="skip-link" href="#main">Skip to main content</a>
+
+    <header class="site-header">
+      <div class="wrap site-header__inner">
+        <a class="brand" href="./">Glimpse</a>
+        <div class="site-tools">
+          <button type="button" class="tool" data-theme-toggle aria-pressed="false" hidden>
+            <span class="tool__label">Dark theme</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="main" tabindex="-1">
       <h1>Glimpse</h1>
     </main>
   </body>
