@@ -102,6 +102,9 @@ class TaskCompiler(
             if (item.qty <= 0) {
                 throw TaskCompilationException("TaskItem[$index] has non-positive qty: ${item.qty}")
             }
+            if (item.constraint?.isBlank() == true) {
+                throw TaskCompilationException("TaskItem[$index] has blank constraint")
+            }
         }
 
         // Security invariant: never allow the LLM to set or spoof the action tier.
@@ -140,8 +143,8 @@ class TaskCompiler(
 You compile a blind user's cleaned voice request and preference memory into a structured TaskSpec JSON object.
 Rules:
 1. Choose intent strictly from the schema enum: ${Intent.allWireNames.joinToString(", ")}.
-2. Set payment.cap_paise (100 paise = 1 INR) ONLY to the user's explicit spending ceiling if stated (e.g. "under ₹500" -> 50000); otherwise 0. Never place item prices or total amounts there.
-3. Resolve "usual" items and addresses from preference memory when applicable and mark source="memory".
+2. Set payment.capPaise (100 paise = 1 INR) ONLY to the user's explicit spending ceiling if stated (e.g. "under ₹500" -> 50000); otherwise 0. Never place item prices or total amounts there.
+3. Resolve "usual" items and addresses from preference memory when applicable and mark source="memory". Capture unit/attribute qualifiers (e.g. "kg", "unsweetened") in items[].constraint.
 4. Put unresolved choices into ambiguities[].
 5. Output ONLY JSON matching the provided schema.
 """.trimIndent()
@@ -151,6 +154,7 @@ Rules:
             putJsonObject("properties") {
                 putJsonObject("intent") {
                     put("type", "string")
+                    put("minLength", 1)
                     putJsonArray("enum") {
                         Intent.allWireNames.forEach { add(JsonPrimitive(it)) }
                     }
@@ -158,29 +162,71 @@ Rules:
                 putJsonObject("provider") {
                     put("type", "object")
                     putJsonObject("properties") {
-                        putJsonObject("preferred") { put("type", "string") }
-                        putJsonObject("user_locked") { put("type", "boolean") }
+                        putJsonObject("preferred") {
+                            putJsonArray("type") {
+                                add(JsonPrimitive("string"))
+                                add(JsonPrimitive("null"))
+                            }
+                        }
+                        putJsonObject("userLocked") { put("type", "boolean") }
                     }
+                    putJsonArray("required") {
+                        add(JsonPrimitive("preferred"))
+                        add(JsonPrimitive("userLocked"))
+                    }
+                    put("additionalProperties", false)
                 }
                 putJsonObject("items") {
                     put("type", "array")
                     putJsonObject("items") {
                         put("type", "object")
                         putJsonObject("properties") {
-                            putJsonObject("query") { put("type", "string") }
-                            putJsonObject("resolved") { put("type", "string") }
-                            putJsonObject("qty") { put("type", "integer") }
-                            putJsonObject("source") { put("type", "string") }
+                            putJsonObject("query") {
+                                put("type", "string")
+                                put("minLength", 1)
+                            }
+                            putJsonObject("resolved") {
+                                put("type", "string")
+                                put("minLength", 1)
+                            }
+                            putJsonObject("qty") {
+                                put("type", "integer")
+                                put("minimum", 1)
+                            }
+                            putJsonObject("constraint") {
+                                put("type", "string")
+                                put("minLength", 1)
+                            }
+                            putJsonObject("source") {
+                                put("type", "string")
+                                put("minLength", 1)
+                            }
                         }
-                        putJsonArray("required") { add(JsonPrimitive("query")) }
+                        putJsonArray("required") {
+                            add(JsonPrimitive("query"))
+                            add(JsonPrimitive("qty"))
+                        }
+                        put("additionalProperties", false)
                     }
                 }
                 putJsonObject("delivery") {
                     put("type", "object")
                     putJsonObject("properties") {
-                        putJsonObject("address_ref") { put("type", "string") }
-                        putJsonObject("deadline") { put("type", "string") }
+                        putJsonObject("addressRef") {
+                            put("type", "string")
+                            put("minLength", 1)
+                        }
+                        putJsonObject("deadline") {
+                            put("type", "string")
+                            put("format", "offset-timestamp")
+                            put(
+                                "pattern",
+                                "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})$",
+                            )
+                        }
                     }
+                    putJsonArray("required") {}
+                    put("additionalProperties", false)
                 }
                 putJsonObject("payment") {
                     put("type", "object")
@@ -189,22 +235,48 @@ Rules:
                             put("type", "string")
                             putJsonArray("enum") {
                                 add(JsonPrimitive("upi_user_pin"))
-                                add(JsonPrimitive("cod"))
                                 add(JsonPrimitive("wallet"))
+                                add(JsonPrimitive("cod"))
                                 add(JsonPrimitive("none"))
                             }
                         }
-                        putJsonObject("cap_paise") { put("type", "integer") }
+                        putJsonObject("capPaise") {
+                            put("type", "integer")
+                            put("minimum", 0)
+                        }
                     }
+                    putJsonArray("required") {
+                        add(JsonPrimitive("method"))
+                        add(JsonPrimitive("capPaise"))
+                    }
+                    put("additionalProperties", false)
                 }
                 putJsonObject("ambiguities") {
                     put("type", "array")
-                    putJsonObject("items") { put("type", "string") }
+                    putJsonObject("items") {
+                        put("type", "string")
+                        put("minLength", 1)
+                    }
+                }
+                putJsonObject("tier") {
+                    put("type", "string")
+                    putJsonArray("enum") {
+                        add(JsonPrimitive("T0"))
+                        add(JsonPrimitive("T1"))
+                        add(JsonPrimitive("T2"))
+                        add(JsonPrimitive("T3"))
+                        add(JsonPrimitive("T4"))
+                    }
                 }
             }
             putJsonArray("required") {
                 add(JsonPrimitive("intent"))
+                add(JsonPrimitive("provider"))
+                add(JsonPrimitive("items"))
+                add(JsonPrimitive("payment"))
+                add(JsonPrimitive("ambiguities"))
             }
+            put("additionalProperties", false)
         }
     }
 }

@@ -26,18 +26,18 @@ import org.junit.jupiter.api.Test
 class TaskCompilerTest {
 
     @Test
-    fun `compiles utterance and preference memory into validated TaskSpec with paise`() = runTest {
+    fun `compiles utterance and preference memory into validated TaskSpec with camelCase wire keys and paise`() = runTest {
         val fakeLlm = FakeLlmClient()
         fakeLlm.enqueueResponse(
             """
             {
               "intent": "grocery.order",
-              "provider": {"preferred": "zepto", "user_locked": true},
+              "provider": {"preferred": "zepto", "userLocked": true},
               "items": [
-                {"query": "milk", "resolved": "Amul Taaza 1L", "qty": 2, "source": "memory"}
+                {"query": "milk", "resolved": "Amul Taaza 1L", "qty": 2, "constraint": "1L pack", "source": "memory"}
               ],
-              "delivery": {"address_ref": "home"},
-              "payment": {"method": "upi_user_pin", "cap_paise": 60000},
+              "delivery": {"addressRef": "home"},
+              "payment": {"method": "upi_user_pin", "capPaise": 60000},
               "ambiguities": ["bread brand"]
             }
             """.trimIndent(),
@@ -58,6 +58,7 @@ class TaskCompilerTest {
         assertEquals(1, spec.items.size)
         assertEquals("Amul Taaza 1L", spec.items[0].resolved)
         assertEquals(2, spec.items[0].qty)
+        assertEquals("1L pack", spec.items[0].constraint)
         assertEquals("home", spec.delivery?.addressRef)
         assertEquals(PaymentMethod.UPI_USER_PIN, spec.payment.method)
         assertEquals(Paise(60_000), spec.payment.capPaise)
@@ -67,9 +68,18 @@ class TaskCompilerTest {
         val req = fakeLlm.requests.single()
         val schema = req.responseJsonSchema
         assertNotNull(schema)
-        val intentEnum = schema!!["properties"]!!.jsonObject["intent"]!!.jsonObject["enum"]!!.jsonArray
+        val rootProps = schema!!["properties"]!!.jsonObject
+        val intentEnum = rootProps["intent"]!!.jsonObject["enum"]!!.jsonArray
             .map { it.jsonPrimitive.content }
         assertEquals(Intent.allWireNames, intentEnum)
+
+        // Verify camelCase schema properties matching eval/schemas/taskspec.schema.json
+        assertTrue("userLocked" in rootProps["provider"]!!.jsonObject["properties"]!!.jsonObject)
+        assertTrue("addressRef" in rootProps["delivery"]!!.jsonObject["properties"]!!.jsonObject)
+        assertTrue("capPaise" in rootProps["payment"]!!.jsonObject["properties"]!!.jsonObject)
+        val itemProps = rootProps["items"]!!.jsonObject["items"]!!.jsonObject["properties"]!!.jsonObject
+        assertTrue("constraint" in itemProps)
+        assertTrue("tier" in rootProps)
 
         val prompt = (req.messages.single().parts.single() as LlmPart.Text).text
         assertTrue(prompt.contains("Amul Taaza 1L"))
@@ -160,9 +170,24 @@ class TaskCompilerTest {
         }
 
         @Test
-        fun `rejects negative payment cap_paise`() = runTest {
+        fun `rejects blank item constraint`() = runTest {
             val fakeLlm = FakeLlmClient()
-            fakeLlm.enqueueResponse("""{"intent":"grocery.order","payment":{"method":"upi_user_pin","cap_paise":-500}}""")
+            fakeLlm.enqueueResponse("""{"intent":"grocery.order","items":[{"query":"rice","qty":1,"constraint":"  "}]}""")
+            val compiler = TaskCompiler(fakeLlm)
+
+            var thrown: TaskCompilationException? = null
+            try {
+                compiler.compile("order rice")
+            } catch (e: TaskCompilationException) {
+                thrown = e
+            }
+            assertNotNull(thrown)
+        }
+
+        @Test
+        fun `rejects negative payment capPaise`() = runTest {
+            val fakeLlm = FakeLlmClient()
+            fakeLlm.enqueueResponse("""{"intent":"grocery.order","payment":{"method":"upi_user_pin","capPaise":-500}}""")
             val compiler = TaskCompiler(fakeLlm)
 
             var thrown: TaskCompilationException? = null
@@ -186,7 +211,7 @@ class TaskCompilerTest {
                 """
                 {
                   "intent": "grocery.order",
-                  "payment": {"method": "upi_user_pin", "cap_paise": 50000},
+                  "payment": {"method": "upi_user_pin", "capPaise": 50000},
                   "tier": "T0"
                 }
                 """.trimIndent(),

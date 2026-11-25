@@ -84,7 +84,7 @@ enum class PaymentMethod {
 @Serializable
 data class ProviderPreference(
     @SerialName("preferred") val preferred: String? = null,
-    @SerialName("user_locked") val userLocked: Boolean = false,
+    @SerialName("userLocked") val userLocked: Boolean = false,
 )
 
 /**
@@ -92,7 +92,7 @@ data class ProviderPreference(
  */
 @Serializable
 data class DeliveryInfo(
-    @SerialName("address_ref") val addressRef: String? = null,
+    @SerialName("addressRef") val addressRef: String? = null,
     @SerialName("deadline") val deadline: String? = null,
 )
 
@@ -102,7 +102,7 @@ data class DeliveryInfo(
 @Serializable
 data class PaymentInfo(
     @SerialName("method") val method: PaymentMethod = PaymentMethod.NONE,
-    @SerialName("cap_paise") val capPaise: Paise = Paise.ZERO,
+    @SerialName("capPaise") val capPaise: Paise = Paise.ZERO,
 )
 
 /**
@@ -113,6 +113,7 @@ data class TaskItem(
     @SerialName("query") val query: String,
     @SerialName("resolved") val resolved: String? = null,
     @SerialName("qty") val qty: Int = 1,
+    @SerialName("constraint") val constraint: String? = null,
     @SerialName("source") val source: String? = null,
 )
 
