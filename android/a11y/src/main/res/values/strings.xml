@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="glimpse_accessibility_service_label">Glimpse Screen &amp; Voice Assistant</string>
+    <string name="glimpse_accessibility_summary">Reads unlabelled buttons, describes screens, and enables volume-down push-to-talk for blind and low-vision users.</string>
+    <string name="glimpse_accessibility_description">Glimpse assists blind and low-vision users alongside TalkBack. When turned on, it detects unlabelled buttons under your focus and speaks what they do, summarizes screens or locates controls on voice request, and lets you hold Volume Down to talk without moving TalkBack focus. Glimpse never captures screenshots or personal text on banking, UPI, password, or protected screens.</string>
+</resources>
