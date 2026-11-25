@@ -13,6 +13,8 @@ enum class AuditKind {
     @SerialName("confirmation") CONFIRMATION,
     @SerialName("receipt") RECEIPT,
     @SerialName("error") ERROR,
+    @SerialName("screen_sight") SCREEN_SIGHT,
+    @SerialName("voice_command") VOICE_COMMAND,
 }
 
 /**
