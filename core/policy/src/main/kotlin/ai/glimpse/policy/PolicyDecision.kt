@@ -62,15 +62,42 @@ data class PolicyContext(
 )
 
 /**
+ * Machine-readable reason codes for every [PolicyDecision].
+ * Matches the offline evaluation fixture vocabulary.
+ */
+enum class PolicyReasonCode(val wireName: String) {
+    READ_ONLY("read_only"),
+    REVERSIBLE("reversible"),
+    SPEND("spend"),
+    IRREVERSIBLE("irreversible"),
+    NEVER_AUTOMATE("never_automate"),
+    INBOUND_PAYEE("inbound_payee"),
+    PER_TASK_CAP("per_task_cap"),
+    PER_DAY_CAP("per_day_cap"),
+    PER_MERCHANT_CAP("per_merchant_cap"),
+    UNKNOWN_INTENT("unknown_intent"),
+    AMOUNT_UNKNOWN("amount_unknown"),
+    OVER_USER_CEILING("over_user_ceiling"),
+}
+
+/**
  * Result of policy evaluation. Sealed hierarchy — exhaustive when-matching.
  */
 sealed class PolicyDecision {
+    abstract val reasonCode: PolicyReasonCode
+    abstract val message: String
+
     /** Action is allowed with no extra gates. */
-    data object Allow : PolicyDecision()
+    data class Allow(
+        override val reasonCode: PolicyReasonCode = PolicyReasonCode.READ_ONLY,
+        override val message: String = "Read-only action allowed",
+    ) : PolicyDecision()
 
     /** Action requires a fixed-template read-back before proceeding. */
     data class RequireReadback(
         val template: String,
+        override val reasonCode: PolicyReasonCode = PolicyReasonCode.REVERSIBLE,
+        override val message: String = template,
     ) : PolicyDecision()
 
     /** Action requires read-back + explicit confirmation. T3 adds cooling + second phrase. */
@@ -78,10 +105,15 @@ sealed class PolicyDecision {
         val phrase: String,
         val coolingPauseMs: Long = 0,
         val secondPhrase: String? = null,
+        override val reasonCode: PolicyReasonCode,
+        override val message: String,
     ) : PolicyDecision()
 
     /** Action is refused outright. */
     data class Refuse(
         val reason: String,
-    ) : PolicyDecision()
+        override val reasonCode: PolicyReasonCode,
+    ) : PolicyDecision() {
+        override val message: String get() = reason
+    }
 }

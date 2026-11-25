@@ -23,19 +23,29 @@ class PolicyEngine {
      */
     fun evaluate(spec: TaskSpec, context: PolicyContext): PolicyDecision {
         if (spec.intent.isBlank()) {
-            return PolicyDecision.Refuse("Intent cannot be blank (unknown_intent)")
+            return PolicyDecision.Refuse(
+                reason = "Intent cannot be blank",
+                reasonCode = PolicyReasonCode.UNKNOWN_INTENT,
+            )
         }
 
         // 1. Compute the real tier (never trust LLM's claim); unknown intents fail closed
         val registered = Intent.fromWireName(spec.intent)
-            ?: return PolicyDecision.Refuse("Unknown intent: '${spec.intent.trim()}' (unknown_intent)")
+            ?: return PolicyDecision.Refuse(
+                reason = "Unknown intent: '${spec.intent.trim()}'",
+                reasonCode = PolicyReasonCode.UNKNOWN_INTENT,
+            )
         val computedTier = computeTier(spec, context)
-            ?: return PolicyDecision.Refuse("Unknown intent: '${spec.intent.trim()}' (unknown_intent)")
+            ?: return PolicyDecision.Refuse(
+                reason = "Unknown intent: '${spec.intent.trim()}'",
+                reasonCode = PolicyReasonCode.UNKNOWN_INTENT,
+            )
 
         // 2. T4 is always refused
         if (computedTier == ActionTier.T4) {
             return PolicyDecision.Refuse(
-                reason = "This action cannot be automated: ${describeT4Reason(registered)}"
+                reason = "This action cannot be automated: ${describeT4Reason(registered)}",
+                reasonCode = PolicyReasonCode.NEVER_AUTOMATE,
             )
         }
 
@@ -43,14 +53,16 @@ class PolicyEngine {
         val isMoneyIntent = registered.isMoneyMoving || computedTier == ActionTier.T2
         if (context.evaluationPhase == EvaluationPhase.PAYMENT && isMoneyIntent && context.amountPaise == null) {
             return PolicyDecision.Refuse(
-                reason = "Cannot authorize payment: transaction amount is unknown (amount_unknown)"
+                reason = "Cannot authorize payment: transaction amount is unknown",
+                reasonCode = PolicyReasonCode.AMOUNT_UNKNOWN,
             )
         }
 
         // 4. Payee from inbound message is always refused (PRD §9.3)
         if (context.payeeSource == PayeeSource.INBOUND_MESSAGE) {
             return PolicyDecision.Refuse(
-                reason = "Payment to a payee sourced from an inbound message (SMS, email, or WhatsApp) is not allowed"
+                reason = "Payment to a payee sourced from an inbound message (SMS, email, or WhatsApp) is not allowed",
+                reasonCode = PolicyReasonCode.INBOUND_PAYEE,
             )
         }
 
@@ -58,23 +70,38 @@ class PolicyEngine {
         if (computedTier >= ActionTier.T2 && context.amountPaise != null) {
             val capViolation = checkSpendingCaps(spec, context, context.amountPaise)
             if (capViolation != null) {
-                return PolicyDecision.Refuse(reason = capViolation)
+                return PolicyDecision.Refuse(
+                    reason = capViolation.message,
+                    reasonCode = capViolation.reasonCode,
+                )
             }
         }
 
         // 6. Apply tier-based gates
         return when (computedTier) {
-            ActionTier.T0 -> PolicyDecision.Allow
-            ActionTier.T1 -> PolicyDecision.RequireReadback(
-                template = "Action: ${spec.intent.trim().lowercase()}. Say 'stop' within 30 seconds to undo."
+            ActionTier.T0 -> PolicyDecision.Allow(
+                reasonCode = PolicyReasonCode.READ_ONLY,
+                message = "Read-only action allowed",
             )
+            ActionTier.T1 -> {
+                val readback = "Action: ${spec.intent.trim().lowercase()}. Say 'stop' within 30 seconds to undo."
+                PolicyDecision.RequireReadback(
+                    template = readback,
+                    reasonCode = PolicyReasonCode.REVERSIBLE,
+                    message = readback,
+                )
+            }
             ActionTier.T2 -> PolicyDecision.RequireConfirmation(
-                phrase = "confirm"
+                phrase = "confirm",
+                reasonCode = PolicyReasonCode.SPEND,
+                message = "Explicit confirmation required before spending",
             )
             ActionTier.T3 -> PolicyDecision.RequireConfirmation(
                 phrase = "confirm",
                 coolingPauseMs = 5_000,
-                secondPhrase = "yes, proceed"
+                secondPhrase = "yes, proceed",
+                reasonCode = PolicyReasonCode.IRREVERSIBLE,
+                message = "Explicit confirmation with 5-second cooling pause required for irreversible action",
             )
             ActionTier.T4 -> error("Unreachable: T4 handled above")
         }
@@ -105,18 +132,32 @@ class PolicyEngine {
         return registered.tier
     }
 
-    private fun checkSpendingCaps(spec: TaskSpec, context: PolicyContext, taskAmount: Paise): String? {
+    private data class CapViolation(
+        val reasonCode: PolicyReasonCode,
+        val message: String,
+    )
+
+    private fun checkSpendingCaps(spec: TaskSpec, context: PolicyContext, taskAmount: Paise): CapViolation? {
         // Per-task cap
         if (taskAmount > context.perTaskCapPaise) {
-            return "Amount ₹${formatRupees(taskAmount)} exceeds per-task cap of ₹${formatRupees(context.perTaskCapPaise)}"
+            return CapViolation(
+                reasonCode = PolicyReasonCode.PER_TASK_CAP,
+                message = "Amount ₹${formatRupees(taskAmount)} exceeds per-task cap of ₹${formatRupees(context.perTaskCapPaise)}",
+            )
         }
 
         // Per-day cap (guard against Long overflow)
         val newDayTotalValue = safeAdd(context.spendTodayPaise.value, taskAmount.value)
-            ?: return "Amount ₹${formatRupees(taskAmount)} exceeds the daily cap of ₹${formatRupees(context.perDayCapPaise)}"
+            ?: return CapViolation(
+                reasonCode = PolicyReasonCode.PER_DAY_CAP,
+                message = "Amount ₹${formatRupees(taskAmount)} exceeds the daily cap of ₹${formatRupees(context.perDayCapPaise)}",
+            )
         val newDayTotal = Paise(newDayTotalValue)
         if (newDayTotal > context.perDayCapPaise) {
-            return "This would bring today's total to ₹${formatRupees(newDayTotal)}, exceeding the daily cap of ₹${formatRupees(context.perDayCapPaise)}"
+            return CapViolation(
+                reasonCode = PolicyReasonCode.PER_DAY_CAP,
+                message = "This would bring today's total to ₹${formatRupees(newDayTotal)}, exceeding the daily cap of ₹${formatRupees(context.perDayCapPaise)}",
+            )
         }
 
         // Per-merchant cap (keyed by executor-verified context.merchant, never LLM provider.preferred)
@@ -124,17 +165,26 @@ class PolicyEngine {
         if (merchant != null) {
             val currentMerchantSpend = context.perMerchantSpendTodayPaise[merchant] ?: Paise.ZERO
             val newMerchantTotalValue = safeAdd(currentMerchantSpend.value, taskAmount.value)
-                ?: return "Amount ₹${formatRupees(taskAmount)} exceeds the per-merchant cap of ₹${formatRupees(context.perMerchantCapPaise)}"
+                ?: return CapViolation(
+                    reasonCode = PolicyReasonCode.PER_MERCHANT_CAP,
+                    message = "Amount ₹${formatRupees(taskAmount)} exceeds the per-merchant cap of ₹${formatRupees(context.perMerchantCapPaise)}",
+                )
             val newMerchantTotal = Paise(newMerchantTotalValue)
             if (newMerchantTotal > context.perMerchantCapPaise) {
-                return "This would bring spending at $merchant to ₹${formatRupees(newMerchantTotal)}, exceeding the per-merchant cap of ₹${formatRupees(context.perMerchantCapPaise)}"
+                return CapViolation(
+                    reasonCode = PolicyReasonCode.PER_MERCHANT_CAP,
+                    message = "This would bring spending at $merchant to ₹${formatRupees(newMerchantTotal)}, exceeding the per-merchant cap of ₹${formatRupees(context.perMerchantCapPaise)}",
+                )
             }
         }
 
         // Optional user-stated ceiling (payment.capPaise > 0)
         val userCeiling = spec.payment.capPaise
         if (userCeiling > Paise.ZERO && taskAmount > userCeiling) {
-            return "Amount ₹${formatRupees(taskAmount)} exceeds user ceiling of ₹${formatRupees(userCeiling)} (over_user_ceiling)"
+            return CapViolation(
+                reasonCode = PolicyReasonCode.OVER_USER_CEILING,
+                message = "Amount ₹${formatRupees(taskAmount)} exceeds user ceiling of ₹${formatRupees(userCeiling)}",
+            )
         }
 
         return null
