@@ -88,7 +88,7 @@ class PolicyEngine {
                 message = "Read-only action allowed",
             )
             ActionTier.T1 -> {
-                val readback = "Action: ${spec.intent.trim().lowercase()}. Say 'stop' within 30 seconds to undo."
+                val readback = SpokenCopy.t1Readback(spec, context.language)
                 PolicyDecision.RequireReadback(
                     template = readback,
                     reasonCode = PolicyReasonCode.REVERSIBLE,
