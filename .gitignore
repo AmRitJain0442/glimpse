@@ -38,3 +38,5 @@ ehthumbs.db
 
 # Intermediate HTML for the PDF build
 docs/tools/assets/prd.html
+# Office lock files
+~$*
