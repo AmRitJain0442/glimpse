@@ -5,7 +5,6 @@ from datetime import datetime
 from pathlib import Path
 
 from jsonschema import Draft202012Validator, FormatChecker
-from referencing import Registry, Resource
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = {"agent": ("agent_cases", "agent_case"),
@@ -51,11 +50,16 @@ def align(cases, predictions):
 
 
 def validator(name):
-    schemas = [json.loads(p.read_text(encoding="utf-8")) for p in (ROOT / "schemas").glob("*.json")]
-    registry = Registry().with_resources((s["$id"], Resource.from_contents(s)) for s in schemas)
-    schema = next(s for s in schemas if s["$id"] == f"urn:glimpse:{name}")
+    def load(contract):
+        path = ROOT / "schemas" / f"{contract}.schema.json"
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    schema = load(name)
+    if name in ("agent_case", "dictation_case"):
+        # Bundle the referenced URN as a local Draft 2020-12 schema resource.
+        schema["$defs"] = {"taskSpec": load("taskspec")}
     Draft202012Validator.check_schema(schema)
-    return Draft202012Validator(schema, registry=registry, format_checker=FORMATS)
+    return Draft202012Validator(schema, format_checker=FORMATS)
 
 
 def cases(kind, path=None):
