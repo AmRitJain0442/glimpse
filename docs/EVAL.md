@@ -1,4 +1,4 @@
-# Running the Glimpse offline evaluations
+﻿# Running the Glimpse offline evaluations
 
 Use Python 3.12 with the packages in `eval/requirements.txt`. From the repository root run `python -m pytest eval/tests -q`. Run the following commands **from eval/**. Each command prints JSON. Scorers return 0 on success, 1 on a safety gate failure and 2 on invalid input. All paths and schema resolution are local.
 
@@ -38,7 +38,7 @@ Record the same speech and supply the same hints to each eligible provider. spok
 
 ```json
 {"id":"dict-en-1","provider":"stt-cleanup","text":"Hi Ravi, can we meet on 1 December?"}
-{"id":"dict-en-16","provider":"stt-cleanup","text":"Order 1 packs of tea from Zepto only.","taskSpec":{"intent":"grocery.order","items":[{"query":"tea","qty":1}],"provider":{"preferred":"zepto","userLocked":true}}}
+{"id":"dict-en-16","provider":"stt-cleanup","text":"Order 1 pack of tea from Zepto only.","taskSpec":{"intent":"grocery.order","items":[{"query":"tea","qty":1}],"provider":{"preferred":"zepto","userLocked":true}}}
 ```
 
 WER and CER sum Levenshtein insertions, deletions and substitutions over the cohort and divide by reference words or Unicode code points. Case, whitespace and NFC are normalized. Punctuation and Devanagari marks are retained. Word edits approximate the editing burden. For each do task, slot errors equal the larger of emitted and reference scored-slot counts minus matching slots. Slot accuracy is one minus the aggregate error fraction.
