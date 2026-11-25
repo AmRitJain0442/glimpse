@@ -27,5 +27,4 @@ dependencies {
     testImplementation(libs.junit5.params)
     testRuntimeOnly(libs.junit5.engine)
     testImplementation(libs.kotlinx.coroutines.test)
-    testImplementation(libs.mockk)
 }
