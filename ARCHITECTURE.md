@@ -1,92 +1,101 @@
-# Glimpse Architecture (Sprint 1A Foundations & Sprint 1B Integration Points)
+# Glimpse Architecture (Sprint 1A Foundations & Sprint 1B Screen Sight)
 
-Glimpse is a voice-first Android assistant for blind and low-vision users (`ai.glimpse`, `minSdk 30`, `compileSdk`/`targetSdk 36`). Sprint 1A establishes the pure-Kotlin core engines, encrypted on-device storage, LLM/voice provider abstractions, and an accessible Compose shell.
+Glimpse is a voice-first Android assistant for blind and low-vision users (`ai.glimpse`, `minSdk 30`, `compileSdk`/`targetSdk 36`). Sprint 1A established the pure-Kotlin core engines (`policy`, `audit`, `intent`, `llm`, `common`) and encrypted storage. Sprint 1B adds pure-Kotlin voice & Screen Sight engines (`:core:voice`, `:core:screensight`), the Android verified accessibility service module (`:android:a11y`), and onboarding/PTT escape-hatch UI in `:app`.
 
 ---
 
 ## 1. Module Graph and Dependency Direction
 
 ```text
-                    ┌───────────┐
-                    │   :app    │  Android + Jetpack Compose + Android Keystore + SpeechRecognizer
-                    └─────┬─────┘
-        ┌───────────┬─────┴─────┬───────────┐
-        ▼           ▼           ▼           ▼
-  ┌───────────┐ ┌──────────┐ ┌───────────┐ ┌───────────┐
-  │:core:intent│ │:core:audit│ │:core:policy│ │ :core:llm │
-  └─────┬─────┘ └──────────┘ └───────────┘ └───────────┘
-        │                         ▲               ▲
-        └─────────────────────────┴───────────────┘
+                        ┌──────────────┐
+                        │     :app     │  Compose UI (Onboarding, Settings, Status) + Keystore + App wiring
+                        └──────┬───────┘
+                               │
+                               ▼
+                        ┌──────────────┐
+                        │ :android:a11y│  GlimpseAccessibilityService, AudioRecord, AudioTrack, TTS focus, Bitmap crop
+                        └──────┬───────┘
+       ┌──────────────┬────────┴────────┬──────────────┬──────────────┐
+       ▼              ▼                 ▼              ▼              ▼
+┌─────────────┐ ┌───────────┐    ┌────────────┐ ┌───────────┐ ┌────────────┐
+│:core:screens│ │:core:voice│    │:core:intent│ │:core:audit│ │:core:policy│
+│    ight     │ │           │    │            │ │           │ │            │
+└──────┬──────┘ └─────┬─────┘    └─────┬──────┘ └─────┬─────┘ └─────┬──────┘
+       │              │                │              │             │
+       ├──────────────┴────────────────┼──────────────┴─────────────┘
+       │                               ▼
+       │                        ┌────────────┐
+       └───────────────────────►│ :core:llm  │
+                                └─────┬──────┘
+                                      ▼
+                               ┌──────────────┐
+                               │ :core:common │
+                               └──────────────┘
 ```
 
 ### Rules
-- **Pure JVM `:core:*` modules:** `:core:common`, `:core:policy`, `:core:audit`, `:core:intent`, and `:core:llm` contain **zero Android framework dependencies**. They compile against JVM bytecode (`jvmTarget = 17`) and run fast JUnit 5 tests without an emulator.
+- **Pure JVM `:core:*` modules:** `:core:common`, `:core:policy`, `:core:audit`, `:core:intent`, `:core:llm`, `:core:voice`, and `:core:screensight` contain **zero Android framework dependencies**. They compile against JVM bytecode (`jvmTarget = 17`) and run fast JUnit 5 tests without an emulator.
 - **Dependency direction:**
-  - `:core:common` — zero dependencies. Hosts small shared utilities such as `IndianCurrencyFormatter` so `:core:audit` and `:core:policy` remain independent of each other.
-  - `:core:policy` — depends only on `:core:common`. Single source of truth for `Intent`, `TaskSpec`, `ActionTier`, `PolicyContext`, `PolicyDecision`, `PolicyReasonCode`, `PolicyEngine`, and `ReadbackTemplate`.
-  - `:core:audit` — depends only on `:core:common` (independent of `:core:policy`). Defines `AuditEntry`, `AuditHasher`, `AuditLog`, `AuditStorage`, `FileAuditStorage`, and the `AuditCipher` interface.
+  - `:core:common` — zero dependencies. Hosts shared utilities such as `IndianCurrencyFormatter`.
+  - `:core:policy` — depends only on `:core:common`. Single source of truth for `Intent`, `TaskSpec`, `ActionTier`, `PolicyContext`, `PolicyDecision`, `PolicyReasonCode`, `PolicyEngine`, `ReadbackTemplate`, and `SpokenCopy` (deterministic EN/HI T1 readback).
+  - `:core:audit` — depends only on `:core:common` (independent of `:core:policy`). Defines `AuditEntry`, `AuditKind` (including `SCREEN_SIGHT` and `VOICE_COMMAND`), `AuditHasher`, `AuditLog`, `AuditStorage`, `FileAuditStorage`, and `AuditCipher`.
   - `:core:llm` — zero internal module dependencies. Defines `ModelConfig`, `LlmClient`, `LlmRequest`/`LlmResponse`/`LlmPart`, `GeminiRestClient`, and `FakeLlmClient`.
-  - `:core:intent` — depends on `:core:llm` and `:core:policy`. Defines `IntentInputProvider`, `ContextRedactor`, `WisprFlowProvider`, `GeminiCleanupProvider`, `OnDeviceSpeechProvider`, `ProviderRouter`, and `TaskCompiler`.
-  - `:app` — depends on all four `:core:*` modules and provides Android platform implementations:
-    - `KeystoreAesGcmCipher` (implements `AuditCipher` via `AndroidKeyStore` AES-256-GCM)
-    - `ApiKeyStore` (encrypted DataStore persistence for Gemini and optional Wispr Flow keys)
-    - `AndroidOnDeviceSpeechRecognizer` (implements `OnDeviceSpeechRecognizer` via Android `SpeechRecognizer`)
-    - Accessible Compose UI shell (`MainActivity`, `SettingsScreen`, `AboutStatusScreen`, `GlimpseTheme`)
+  - `:core:intent` — depends on `:core:llm` and `:core:policy`. Defines `IntentInputProvider`, `ContextRedactor`, `WisprFlowProvider`, `GeminiCleanupProvider`, `OnDeviceSpeechProvider`, `ProviderRouter` (with `forShortVoiceCommands()` preferring `ON_DEVICE` first), `CommandRouter` (EN/HI/Hinglish PTT reflexes), and `TaskCompiler`.
+  - `:core:voice` — depends on `:core:intent`. Pure-Kotlin `PushToTalkStateMachine` (short press volume replay, ≥400 ms long press listen, triple-press hush, barge-in, 60 s cap), `AudioCapture` interface (`AudioCaptureConfig` 16 kHz mono PCM16), `EarconCatalogue` (pure-Kotlin PCM16 tone synthesis), and `CoordinatedSpeechOutput` (single channel, `HAZARD > SYSTEM > ANSWER` priority queue, `TRANSIENT_MAY_DUCK` vs `TRANSIENT_EXCLUSIVE` audio focus).
+  - `:core:screensight` — depends on `:core:common`, `:core:llm`, `:core:audit`, and `:core:voice`. Defines `ScreenNode` / `ScreenNodeDetector` (TalkBack-mirroring unlabelled-control heuristics), `ScreenCropper`, `LabelCache` (`InMemoryLabelCache`, `FileLabelCache` keyed by `packageName + appVersionCode + viewId/structuralFingerprint`), `PrivacyGuard` (blocks screenshots on banking/UPI/OTP/`FLAG_SECURE` & redacts digits/UPI IDs), `ScreenLabeler` (Gemini Flash-Lite JSON schema), `FocusHealer` (cache fast-path + debounced inference), `ScreenSummaryEngine` (≤3 sentences), `NodeFinder` (region + clock-face + swipe delta), and `ScreenSightAuditLogger`.
+  - `:android:a11y` — Android library module (`minSdk 30`) providing `GlimpseAccessibilityService` (`android:isAccessibilityTool="true"`), `glimpse_accessibility_service.xml`, `GlimpseServiceController`, `AccessibilityNodeMapper`, `ScreenBitmapCropper` (`AccessibilityService.takeScreenshot`), `AndroidAudioCapture` (`AudioRecord` + `AcousticEchoCanceler`), `AndroidEarconPlayer` (`AudioTrack`), `AndroidSpeechOutput` (`TextToSpeech` + `AudioManager`), `AndroidVolumeAdjuster`, and `AccessibilityPreferences`.
+  - `:app` — depends on `:android:a11y` and `:core:*`. Provides `GlimpseApplication` (`GlimpseA11yDependenciesProvider`), `KeystoreAesGcmCipher`, `ApiKeyStore`, `AndroidOnDeviceSpeechRecognizer`, and accessible Compose screens (`OnboardingScreen`, `SettingsScreen` with PTT escape hatch, `AboutStatusScreen`, `GlimpseTheme`).
 
 ---
 
-## 2. End-to-End Pipeline & Trust Boundaries
+## 2. End-to-End Pipelines & Trust Boundaries
 
+### 2.1 Push-to-Talk & Voice Command Flow
 ```text
-Mic / AudioSource + IntentContext
-        │
-        ▼  ContextRedactor.redact(ctx) — strips screenshots, textboxes,
-        │  conversation history, and user IDs on BANKING/UPI/OTP/PAYMENT screens
-        ▼
-ProviderRouter (WISPR_FLOW [blocked on sensitive screens] ─► GEMINI_CLEANUP ─► ON_DEVICE)
-        │  Cleaned Hinglish/English/Hindi text + latency/attempt metrics
-        ▼
-TaskCompiler (GeminiRestClient + strict JSON schema + PreferenceMemory)
-        │  Produces TaskSpec (forces tier = null; rejects malformed JSON / negative paise)
-        ▼
-PolicyEngine.evaluate(spec, context)   ◄── Deterministic (never trusts LLM tier)
-        │  Requires EvaluationPhase.PLAN (cart prep) or EvaluationPhase.PAYMENT (live screen/API amountPaise & merchant).
-        │  PLAN decisions must NEVER be reused to authorize payment; executor must re-evaluate with PAYMENT.
-        │
-        ├─► T4 / Unknown intent / Inbound payee (T2/T3) / Cap exceeded / PAYMENT amount_unknown ──► PolicyDecision.Refuse
-        ├─► T0 ─────────────────────────────────────────► PolicyDecision.Allow
-        ├─► T1 ─────────────────────────────────────────► PolicyDecision.RequireReadback (undo window)
-        ├─► T2 ─────────────────────────────────────────► PolicyDecision.RequireConfirmation
-        └─► T3 (incl. cap raises) ──────────────────────► PolicyDecision.RequireConfirmation (5s cooling + 2nd phrase)
-        │
-        ▼
-AuditLog (SHA-256 hash chain + per-line AuditCipher via KeystoreAesGcmCipher -> FileAuditStorage)
+KEYCODE_VOLUME_DOWN ─► AccessibilityPreferences.isPttEnabled?
+   ├─ false (escape hatch) ──► return false (native Android volume)
+   └─ true ──► PushToTalkStateMachine (fake-clock pure Kotlin)
+                  ├─ short press (<400ms, idle) ──► AudioManager.adjustSuggestedStreamVolume(ADJUST_LOWER)
+                  ├─ press while speaking ───────► SpeechOutput.stop() (instant barge-in)
+                  ├─ triple press (<800ms) ──────► hushEverything() (stop speech & cancel capture)
+                  └─ hold ≥400ms (max 60s) ──────► LISTENING_START earcon
+                                                      ─► TRANSIENT_EXCLUSIVE focus (silences TalkBack/TTS)
+                                                      ─► AndroidAudioCapture (16kHz mono PCM16 + AEC)
+                                                      ─► release ─► TRANSIENT_EXCLUSIVE abandoned
+                                                      ─► ProviderRouter.forShortVoiceCommands()
+                                                      ─► CommandRouter (Stop / Repeat / WhatsOnScreen / WhereIs / "That's coming soon.")
+                                                      ─► AuditLog (VOICE_COMMAND; never logs raw audio)
 ```
 
-### Key Invariants
-1. **Integer paise everywhere:** All currency values (`Paise`) use `Long` integer paise; formatting (`ReadbackTemplate` and `AuditLog.speakable`) uses Indian `XX,XX,XXX` digit grouping.
-2. **Tier spoofing & two-phase money protection:** `TaskCompiler` clears any `tier` field emitted by the LLM (`null`), and `PolicyEngine.computeTier` derives `ActionTier` solely from the closed `Intent` registry, payment fields, and `PolicyContext`. Every evaluation requires `EvaluationPhase.PLAN` or `EvaluationPhase.PAYMENT`; `PLAN` decisions cannot authorize payment, and `PAYMENT` fails closed (`amount_unknown`) whenever `amountPaise` is absent. Spending caps are always evaluated against live `context.amountPaise` and `context.merchant`, never against the LLM's `capPaise` ceiling (which is enforced additionally as `over_user_ceiling`).
-3. **Key material never touches disk unencrypted or logs:** `ApiKeyStore` encrypts keys using `KeystoreAesGcmCipher` (custom `AES/GCM/NoPadding` with randomized 12-byte IVs backed by `AndroidKeyStore`, avoiding deprecated `security-crypto`) before writing to Jetpack DataStore.
-4. **Tamper-evident auditability:** `AuditLog.verify()` validates sequence numbers (`0..N-1`), genesis linkage, `prevHash` continuity, and SHA-256 digests over canonical JSON fields, detecting edits, insertions, deletions, and reorderings.
+### 2.2 Screen Sight & Privacy Boundary
+```text
+AccessibilityEvent (TYPE_VIEW_ACCESSIBILITY_FOCUSED / TYPE_WINDOW_STATE_CHANGED)
+        │
+        ▼  AccessibilityNodeMapper (read-only; NEVER calls ACTION_ACCESSIBILITY_FOCUS)
+        │
+        ▼  PrivacyGuard.evaluate(package, root, isFlagSecure)
+        │    ├─ Sensitive (Banking/UPI/OTP/Password/FLAG_SECURE):
+        │    │     NEVER calls takeScreenshot(); redacts digits & UPI IDs in text summaries
+        │    └─ Normal screen:
+        │          1) Cache hit in LabelCache (packageName + versionCode + ID/fingerprint)? ─► speak immediately
+        │          2) Cache miss ─► 250ms debounce ─► verify still focused ─► crop ±24px clamped
+        │             ─► ScreenLabeler (Flash-Lite crop + sibling context, ≤4 words)
+        │             ─► if confidence ≥ threshold: cache + earcon (SURE/PROBABLY) + speak
+        │             ─► else: CANT_TELL earcon + "unlabelled button, I'm not sure what it does"
+        │             ─► ScreenSightAuditLogger (SCREEN_SIGHT; never logs screenshots or full screen text)
+```
 
 ---
 
-## 3. Sprint 1B Integration Plug-In Points
+## 3. Key Invariants & Remaining Sprint 2 Work
 
-Sprint 1B adds live accessibility control, hardware push-to-talk, TalkBack audio coordination, and Screen Sight on top of the Sprint 1A contracts without changing core module boundaries:
+### Invariants Preserved
+1. **Never fight TalkBack or steal focus:** Glimpse never sets touch exploration flags, never calls `performAction(ACTION_ACCESSIBILITY_FOCUS)`, ducks TalkBack (`TRANSIENT_MAY_DUCK`) only while speaking, and requests `TRANSIENT_EXCLUSIVE` while the mic is open so screen-reader speech is never transcribed.
+2. **Sensitive screen isolation:** Banking, UPI, OTP, password fields, and `FLAG_SECURE` windows never trigger `takeScreenshot` or upload frames to any LLM; UPI IDs, card/account numbers, OTPs, and PINs are redacted before prompts or spoken fallback.
+3. **Audit privacy & integrity:** Every `SCREEN_SIGHT` and `VOICE_COMMAND` entry flows through the SHA-256 hash-chained `AuditLog` encrypted with `KeystoreAesGcmCipher`, without storing screenshots, raw audio, or full screen text.
+4. **Deterministic policy & integer paise (Sprint 1A):** Preserved untouched in `:core:policy` (plus deterministic EN/HI T1 readback via `SpokenCopy`) and verified by `AgentFixturesConformanceTest`.
 
-1. **AccessibilityService (`isAccessibilityTool="true"`):**
-   - Declare a service in `:app`'s `AndroidManifest.xml` with `android:isAccessibilityTool="true"` and `canRetrieveWindowContent="true"` + `flagRequestFilterKeyEvents`.
-   - Read live `AccessibilityNodeInfo` hierarchies first to build `IntentContext` (`appName`, `appType`, focused `TextboxContents`, and `ScreenSensitivity` classification when banking/UPI/OTP packages or `PASSWORD`/`PIN` fields appear).
-   - Extract verified UPI payee names directly from the payment app's confirmation window into `PolicyContext.payeeSource` (never trusting QR `pn` parameters or inbound SMS/WhatsApp text).
-
-2. **Volume-Key Push-to-Talk (PTT) & Panic Gesture:**
-   - Intercept `KeyEvent.KEYCODE_VOLUME_DOWN` in `AccessibilityService.onKeyEvent` (hold = SPEAK, tap = LOOK, triple-press = SOS/hush), passing raw captured PCM audio into `ProviderRouter.transcribeWithMetrics(audio, ctx)`.
-   - Keep an explicit UI escape hatch in `SettingsScreen` so hardware volume buttons still work normally when PTT is toggled off.
-
-3. **TalkBack Ducking & Acoustic Echo Cancellation:**
-   - Before starting `AudioRecord` or `AndroidOnDeviceSpeechRecognizer`, duck active TalkBack / TTS audio (`AudioManager.requestAudioFocus` with `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK` and `AcousticEchoCanceler`) and route all Glimpse status updates through polite TalkBack announcements (`LiveRegionMode.Polite` / `AccessibilityEvent`) so Glimpse never speaks over TalkBack or captures screen-reader speech as user dictation.
-
-4. **Screen Sight & Read-Back Checker (`GeminiRestClient` + `LlmPart.Image`):**
-   - When `AccessibilityNodeInfo` contains unlabelled controls (`contentDescription == null && text == null`), capture via `AccessibilityService.takeScreenshot()` (reason why `minSdk` is `30`), crop only the unlabelled control bounds (never capturing `BANKING`/`UPI`/`OTP` screens), encode via `LlmPart.Image.fromBytes("image/jpeg", bytes)`, and query `GeminiRestClient` with `ModelConfig.flashLite` (escalating to `ModelConfig.flash` when needed).
-   - Before final checkout confirmation, feed live screen-scraped totals/items/fees into `ReadbackTemplate.render(...)` and log each `TASK_SPEC`, `POLICY_DECISION`, `CONFIRMATION`, `ACTION`, and `RECEIPT` through `AuditLog.append(...)`.
+### Remaining Stubs / Future Sprints
+- **General agentic TaskCompiler execution from PTT:** Non-reflex utterances routed through `CommandRouter` currently reply `"That's coming soon."`; connecting `TaskCompiler` -> `PolicyEngine` -> MCP / on-phone skill packs (Swiggy/Zepto/BBPS, M1/M2/M4/M5/M6) is scheduled for Sprint 2+.
+- **Headset / BLE clicker triggers & SOS SMS:** PRD §5.1 headset button and held triple-press SOS location clip are deferred to future sprints.
+- **Crowd label sharing:** `LabelCache` is strictly local on-device (`FileLabelCache`); opt-in anonymized crowd sharing is Phase 1.1.

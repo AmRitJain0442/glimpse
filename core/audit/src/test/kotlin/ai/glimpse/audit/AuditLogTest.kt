@@ -214,6 +214,23 @@ class AuditLogTest {
                 log.speakable(policy),
             )
         }
+
+        @Test
+        fun `speakable formats SCREEN_SIGHT and VOICE_COMMAND entries`() = runTest {
+            val log = AuditLog(InMemoryAuditStorage(), fixedClock)
+            val sight = log.append(
+                AuditKind.SCREEN_SIGHT,
+                """{"package_name":"com.zepto","node_key":"id:add_btn","label":"Add to cart","confidence":0.95,"screenshot_sent":true}""",
+            )
+            val voice = log.append(
+                AuditKind.VOICE_COMMAND,
+                """{"command":"whats_on_screen","provider":"ON_DEVICE"}""",
+            )
+
+            assertEquals("Screen Sight labelled control as Add to cart in com.zepto.", log.speakable(sight))
+            assertEquals("Voice command: whats_on_screen.", log.speakable(voice))
+            assertEquals(AuditVerificationResult.Valid(2), log.verify())
+        }
     }
 
     private class MutableListAuditStorage(

@@ -5,6 +5,7 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <application
+        android:name=".GlimpseApplication"
         android:allowBackup="false"
         android:label="Glimpse"
         android:supportsRtl="true">

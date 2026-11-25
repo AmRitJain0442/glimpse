@@ -14,12 +14,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,9 +31,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -46,6 +50,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun SettingsScreen(
     storedSettings: ApiKeySettings,
+    isPttEnabled: Boolean,
+    onTogglePtt: (Boolean) -> Unit,
     onSaveKeys: suspend (geminiApiKey: String, wisprFlowApiKey: String) -> Unit,
     onClearKeys: suspend () -> Unit,
     modifier: Modifier = Modifier,
@@ -79,10 +85,56 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text(
-            text = "API Key Settings",
+            text = "Assistant & Key Settings",
             style = MaterialTheme.typography.headlineSmall,
             modifier = Modifier.semantics { heading() },
         )
+
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = AccessibleTouchTargetMin)
+                    .toggleable(
+                        value = isPttEnabled,
+                        role = Role.Switch,
+                        onValueChange = onTogglePtt,
+                    )
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = "Volume-Down Push-to-Talk",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        text = if (isPttEnabled) {
+                            "Enabled: hold Volume Down to speak; short press lowers volume; triple press hushes."
+                        } else {
+                            "Off (escape hatch): Volume Down goes straight to Android."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = isPttEnabled,
+                    onCheckedChange = null,
+                )
+            }
+        }
 
         Text(
             text = "Keys are stored on this device in DataStore and encrypted with an Android Keystore AES-256-GCM key. Keys are never logged.",

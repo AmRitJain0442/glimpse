@@ -59,6 +59,9 @@ data class PolicyContext(
 
     /** Whether this action is a request to raise a spending cap. */
     val isCapChangeRequest: Boolean = false,
+
+    /** Preferred read-back language for spoken templates. */
+    val language: ReadbackTemplate.Language = ReadbackTemplate.Language.ENGLISH,
 )
 
 /**

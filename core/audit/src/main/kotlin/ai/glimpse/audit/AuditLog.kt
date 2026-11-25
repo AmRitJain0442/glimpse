@@ -160,6 +160,19 @@ class AuditLog(
             AuditKind.ERROR -> {
                 "Error${reason?.let { ": $it" } ?: " occurred"}."
             }
+            AuditKind.SCREEN_SIGHT -> {
+                val pkg = obj?.stringField("package_name") ?: "app"
+                val label = obj?.stringField("label")
+                if (label != null) {
+                    "Screen Sight labelled control as $label in $pkg."
+                } else {
+                    "Screen Sight checked unlabelled control in $pkg."
+                }
+            }
+            AuditKind.VOICE_COMMAND -> {
+                val cmd = obj?.stringField("command") ?: "voice command"
+                "Voice command: $cmd."
+            }
         }
     }
 

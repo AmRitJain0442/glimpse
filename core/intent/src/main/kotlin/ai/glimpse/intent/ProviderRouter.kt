@@ -12,7 +12,26 @@ data class ProviderRouterConfig(
     ),
     val timeoutMs: Long = 10_000L,
     val offlineMode: Boolean = false,
-)
+) {
+    companion object {
+        /**
+         * Sprint 1B preset for short push-to-talk reflex/navigation commands:
+         * try on-device STT first for low latency before cloud cleanup.
+         */
+        fun forShortVoiceCommands(
+            timeoutMs: Long = 5_000L,
+            offlineMode: Boolean = false,
+        ): ProviderRouterConfig = ProviderRouterConfig(
+            preferredOrder = listOf(
+                IntentProviderId.ON_DEVICE,
+                IntentProviderId.GEMINI_CLEANUP,
+                IntentProviderId.WISPR_FLOW,
+            ),
+            timeoutMs = timeoutMs,
+            offlineMode = offlineMode,
+        )
+    }
+}
 
 data class ProviderAttempt(
     val provider: IntentProviderId,

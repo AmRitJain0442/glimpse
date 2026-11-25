@@ -1,0 +1,385 @@
+package ai.glimpse.a11y
+
+import ai.glimpse.intent.AppType
+import ai.glimpse.intent.CommandRouter
+import ai.glimpse.intent.IntentContext
+import ai.glimpse.intent.ProviderRouter
+import ai.glimpse.intent.ScreenSensitivity
+import ai.glimpse.intent.VoiceCommand
+import ai.glimpse.screensight.FocusHealInput
+import ai.glimpse.screensight.FocusHealer
+import ai.glimpse.screensight.IndexedScreenNode
+import ai.glimpse.screensight.NodeFindInput
+import ai.glimpse.screensight.NodeFinder
+import ai.glimpse.screensight.PrivacyGuard
+import ai.glimpse.screensight.ScreenNode
+import ai.glimpse.screensight.ScreenSightAuditLogger
+import ai.glimpse.screensight.ScreenSummaryEngine
+import ai.glimpse.screensight.ScreenSummaryInput
+import ai.glimpse.voice.AudioCapture
+import ai.glimpse.voice.AudioCaptureConfig
+import ai.glimpse.voice.Earcon
+import ai.glimpse.voice.PttAction
+import ai.glimpse.voice.PushToTalkStateMachine
+import ai.glimpse.voice.SpeechOutput
+import ai.glimpse.voice.SpeechPriority
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+data class CurrentScreenSnapshot(
+    val packageName: String,
+    val appVersionCode: Long,
+    val appDisplayName: String? = null,
+    val screenWidth: Int,
+    val screenHeight: Int,
+    val rootNode: ScreenNode?,
+    val focusedIndexedNode: IndexedScreenNode? = null,
+    val focusedPathIndexes: List<Int>? = null,
+    val isFlagSecure: Boolean = false,
+    val windowTitle: String? = null,
+)
+
+/**
+ * Pure-Kotlin coordinator behind [GlimpseAccessibilityService], orchestrating
+ * volume-down push-to-talk, TalkBack-safe speech, command routing, FocusHealer,
+ * ScreenSummaryEngine, NodeFinder, and encrypted audit logging.
+ */
+class GlimpseServiceController(
+    private val scope: CoroutineScope,
+    private val isPttEnabled: () -> Boolean,
+    private val pttStateMachine: PushToTalkStateMachine,
+    private val audioCapture: AudioCapture,
+    private val speechOutput: SpeechOutput,
+    private val volumeAdjuster: VolumeAdjuster,
+    private val commandRouter: CommandRouter,
+    private val focusHealer: FocusHealer,
+    private val screenSummaryEngine: ScreenSummaryEngine,
+    private val nodeFinder: NodeFinder,
+    private val auditLogger: ScreenSightAuditLogger,
+    private val providerRouterFactory: () -> ProviderRouter,
+    private val snapshotProvider: () -> CurrentScreenSnapshot?,
+    private val onMissingMicPermissionSpeech: String = "Microphone permission is needed for push to talk.",
+) {
+    private val stateLock = Any()
+    private var timeoutJob: Job? = null
+    private var activeVoiceCommandJob: Job? = null
+
+    @Volatile
+    private var volumeUpHeld = false
+
+    /**
+     * Volume-up is never consumed. If it goes down while volume-down is held, the user is
+     * reaching for the system "hold both volume keys" accessibility shortcut (which toggles
+     * TalkBack). Glimpse must never get in the way of that, so any push-to-talk press or
+     * capture in progress is cancelled silently, and volume-down passes straight through
+     * until volume-up is released.
+     */
+    fun onVolumeUpEvent(isDown: Boolean, isUp: Boolean): Boolean {
+        if (isDown) {
+            volumeUpHeld = true
+            synchronized(stateLock) {
+                timeoutJob?.cancel()
+                timeoutJob = null
+                pttStateMachine.reset()
+            }
+            if (audioCapture.isCapturing) {
+                audioCapture.cancelCapture()
+                speechOutput.onMicClosed()
+            }
+        } else if (isUp) {
+            volumeUpHeld = false
+        }
+        return false
+    }
+
+    fun onVolumeDownEvent(
+        isDown: Boolean,
+        isUp: Boolean,
+        repeatCount: Int,
+        eventTimeMs: Long,
+    ): Boolean {
+        if (!isPttEnabled() || volumeUpHeld) {
+            return false
+        }
+        if (isDown) {
+            if (repeatCount > 0) {
+                return true
+            }
+            val actions = synchronized(stateLock) {
+                val res = pttStateMachine.onKeyDown(
+                    nowMs = eventTimeMs,
+                    isSpeaking = speechOutput.isSpeaking,
+                )
+                scheduleNextTimeoutLocked(eventTimeMs)
+                res
+            }
+            handlePttActions(actions)
+            return true
+        }
+        if (isUp) {
+            val actions = synchronized(stateLock) {
+                timeoutJob?.cancel()
+                timeoutJob = null
+                pttStateMachine.onKeyUp(nowMs = eventTimeMs)
+            }
+            handlePttActions(actions)
+            return true
+        }
+        return false
+    }
+
+    fun onAccessibilityFocused(snapshot: CurrentScreenSnapshot) {
+        val focused = snapshot.focusedIndexedNode ?: return
+        focusHealer.onAccessibilityFocusChanged(
+            FocusHealInput(
+                packageName = snapshot.packageName,
+                appVersionCode = snapshot.appVersionCode,
+                screenWidth = snapshot.screenWidth,
+                screenHeight = snapshot.screenHeight,
+                indexedNode = focused,
+                rootNode = snapshot.rootNode,
+                isFlagSecure = snapshot.isFlagSecure,
+                windowTitle = snapshot.windowTitle,
+            ),
+        )
+    }
+
+    fun onWindowChanged() {
+        focusHealer.onFocusCleared()
+    }
+
+    fun shutdown() {
+        synchronized(stateLock) {
+            timeoutJob?.cancel()
+            timeoutJob = null
+            pttStateMachine.reset()
+        }
+        activeVoiceCommandJob?.cancel()
+        activeVoiceCommandJob = null
+        focusHealer.onFocusCleared()
+        audioCapture.cancelCapture()
+        speechOutput.onMicClosed()
+        speechOutput.stop()
+    }
+
+    private fun scheduleNextTimeoutLocked(baseTimeMs: Long) {
+        timeoutJob?.cancel()
+        timeoutJob = null
+        val delayMs = pttStateMachine.nextTimeoutDelayMs(baseTimeMs) ?: return
+        timeoutJob = scope.launch {
+            delay(delayMs)
+            val tickNow = baseTimeMs + delayMs
+            val actions = synchronized(stateLock) {
+                val res = pttStateMachine.onTick(nowMs = tickNow)
+                scheduleNextTimeoutLocked(tickNow)
+                res
+            }
+            handlePttActions(actions)
+        }
+    }
+
+    private fun handlePttActions(actions: List<PttAction>) {
+        for (action in actions) {
+            when (action) {
+                PttAction.StopSpeech -> {
+                    speechOutput.stop()
+                }
+                PttAction.AdjustVolumeDown -> {
+                    volumeAdjuster.adjustVolumeDown()
+                }
+                PttAction.StartListening -> {
+                    startListeningFlow()
+                }
+                is PttAction.StopListeningAndSubmit -> {
+                    stopListeningAndExecuteCommand()
+                }
+                PttAction.HushStopEverything -> {
+                    hushEverything()
+                }
+            }
+        }
+    }
+
+    private fun startListeningFlow() {
+        speechOutput.playEarcon(Earcon.LISTENING_START)
+        speechOutput.onMicOpened()
+        val started = audioCapture.startCapture(AudioCaptureConfig())
+        if (!started) {
+            synchronized(stateLock) {
+                timeoutJob?.cancel()
+                timeoutJob = null
+                pttStateMachine.reset()
+            }
+            speechOutput.onMicClosed()
+            speechOutput.playEarcon(Earcon.ERROR)
+            speechOutput.speak(onMissingMicPermissionSpeech, priority = SpeechPriority.SYSTEM)
+        }
+    }
+
+    private fun stopListeningAndExecuteCommand() {
+        speechOutput.playEarcon(Earcon.LISTENING_STOP)
+        activeVoiceCommandJob?.cancel()
+        activeVoiceCommandJob = scope.launch {
+            val audio = try {
+                audioCapture.stopCapture()
+            } finally {
+                speechOutput.onMicClosed()
+            }
+
+            if (audio.pcm16MonoBytes.isEmpty()) {
+                return@launch
+            }
+
+            speechOutput.playEarcon(Earcon.WORKING)
+            val snapshot = snapshotProvider()
+            val privacy = PrivacyGuard.evaluate(
+                packageName = snapshot?.packageName,
+                root = snapshot?.rootNode,
+                isFlagSecure = snapshot?.isFlagSecure ?: false,
+                windowTitle = snapshot?.windowTitle,
+            )
+
+            val intentCtx = IntentContext(
+                appName = snapshot?.appDisplayName ?: snapshot?.packageName,
+                appType = if (privacy.isSensitive) AppType.BANKING else AppType.OTHER,
+                languages = listOf("en", "hi"),
+                sensitivity = if (privacy.isSensitive) ScreenSensitivity.BANKING else ScreenSensitivity.NORMAL,
+            )
+
+            val routed = try {
+                providerRouterFactory().transcribeWithMetrics(audio, intentCtx)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                speechOutput.playEarcon(Earcon.ERROR)
+                speechOutput.speak("Didn't catch that.", priority = SpeechPriority.SYSTEM)
+                runCatching {
+                    auditLogger.logVoiceCommand(
+                        command = "transcription_error",
+                        provider = null,
+                        latencyMs = 0L,
+                        packageName = snapshot?.packageName,
+                    )
+                }
+                return@launch
+            }
+
+            val result = routed.result
+            val command = commandRouter.route(result.cleanText)
+            executeVoiceCommand(
+                command = command,
+                providerName = result.provider.name.lowercase(),
+                latencyMs = result.latencyMs,
+                snapshot = snapshot,
+                isSensitiveScreen = privacy.isSensitive,
+            )
+        }
+    }
+
+    private suspend fun executeVoiceCommand(
+        command: VoiceCommand,
+        providerName: String,
+        latencyMs: Long,
+        snapshot: CurrentScreenSnapshot?,
+        isSensitiveScreen: Boolean,
+    ) {
+        when (command) {
+            VoiceCommand.Stop -> {
+                speechOutput.stop()
+                auditLogger.logVoiceCommand(
+                    command = "stop",
+                    provider = providerName,
+                    latencyMs = latencyMs,
+                    packageName = snapshot?.packageName,
+                )
+            }
+            VoiceCommand.Repeat -> {
+                if (!speechOutput.repeatLast()) {
+                    speechOutput.speak("Nothing to repeat yet.", priority = SpeechPriority.SYSTEM)
+                }
+                auditLogger.logVoiceCommand(
+                    command = "repeat",
+                    provider = providerName,
+                    latencyMs = latencyMs,
+                    packageName = snapshot?.packageName,
+                )
+            }
+            VoiceCommand.WhatsOnScreen -> {
+                val summary = screenSummaryEngine.summarize(
+                    ScreenSummaryInput(
+                        packageName = snapshot?.packageName.orEmpty(),
+                        appVersionCode = snapshot?.appVersionCode ?: 0L,
+                        rootNode = snapshot?.rootNode,
+                        isFlagSecure = snapshot?.isFlagSecure ?: false,
+                        windowTitle = snapshot?.windowTitle,
+                        appDisplayName = snapshot?.appDisplayName,
+                    ),
+                )
+                speechOutput.speak(summary.spokenSummary, priority = SpeechPriority.ANSWER)
+                auditLogger.logScreenSummary(
+                    packageName = snapshot?.packageName.orEmpty(),
+                    screenshotSent = summary.screenshotSent,
+                    blockedByPrivacy = summary.privacyVerdict.isSensitive,
+                )
+                auditLogger.logVoiceCommand(
+                    command = "whats_on_screen",
+                    provider = providerName,
+                    latencyMs = latencyMs,
+                    packageName = snapshot?.packageName,
+                )
+            }
+            is VoiceCommand.WhereIs -> {
+                val findResult = nodeFinder.find(
+                    NodeFindInput(
+                        query = command.targetQuery,
+                        packageName = snapshot?.packageName.orEmpty(),
+                        appVersionCode = snapshot?.appVersionCode ?: 0L,
+                        rootNode = snapshot?.rootNode,
+                        screenWidth = snapshot?.screenWidth ?: 0,
+                        screenHeight = snapshot?.screenHeight ?: 0,
+                        focusedPathIndexes = snapshot?.focusedPathIndexes,
+                        isFlagSecure = snapshot?.isFlagSecure ?: false,
+                        windowTitle = snapshot?.windowTitle,
+                    ),
+                )
+                speechOutput.speak(findResult.spokenReply, priority = SpeechPriority.ANSWER)
+                auditLogger.logVoiceCommand(
+                    command = "where_is",
+                    provider = providerName,
+                    latencyMs = latencyMs,
+                    packageName = snapshot?.packageName,
+                    targetQuery = command.targetQuery,
+                    isSensitiveScreen = isSensitiveScreen,
+                )
+            }
+            is VoiceCommand.Unsupported -> {
+                speechOutput.speak(command.spokenReply, priority = SpeechPriority.ANSWER)
+                auditLogger.logVoiceCommand(
+                    command = "unsupported",
+                    provider = providerName,
+                    latencyMs = latencyMs,
+                    packageName = snapshot?.packageName,
+                    targetQuery = command.rawUtterance,
+                    isSensitiveScreen = isSensitiveScreen,
+                )
+            }
+        }
+    }
+
+    private fun hushEverything() {
+        synchronized(stateLock) {
+            timeoutJob?.cancel()
+            timeoutJob = null
+        }
+        activeVoiceCommandJob?.cancel()
+        activeVoiceCommandJob = null
+        focusHealer.onFocusCleared()
+        audioCapture.cancelCapture()
+        speechOutput.onMicClosed()
+        speechOutput.stop()
+        speechOutput.playEarcon(Earcon.LISTENING_STOP)
+    }
+}

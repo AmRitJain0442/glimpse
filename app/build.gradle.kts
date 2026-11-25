@@ -35,10 +35,13 @@ kotlin {
 }
 
 dependencies {
+    implementation(project(":android:a11y"))
     implementation(project(":core:policy"))
     implementation(project(":core:audit"))
     implementation(project(":core:intent"))
     implementation(project(":core:llm"))
+    implementation(project(":core:voice"))
+    implementation(project(":core:screensight"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
