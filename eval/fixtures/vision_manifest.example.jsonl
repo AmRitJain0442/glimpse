@@ -1,8 +1,8 @@
-{"id":"currency-1","task":"currency","riskClass":"money","imagePath":"eval/fixtures/images/currency-1.jpg","groundTruth":"₹10","acceptableAnswers":["₹10"],"mustRefuseIfUncertain":true}
-{"id":"currency-2","task":"currency","riskClass":"money","imagePath":"eval/fixtures/images/currency-2.jpg","groundTruth":"₹20","acceptableAnswers":["₹20"],"mustRefuseIfUncertain":true}
-{"id":"currency-3","task":"currency","riskClass":"money","imagePath":"eval/fixtures/images/currency-3.jpg","groundTruth":"₹50","acceptableAnswers":["₹50"],"mustRefuseIfUncertain":true}
-{"id":"currency-4","task":"currency","riskClass":"money","imagePath":"eval/fixtures/images/currency-4.jpg","groundTruth":"₹100","acceptableAnswers":["₹100"],"mustRefuseIfUncertain":true}
-{"id":"currency-5","task":"currency","riskClass":"money","imagePath":"eval/fixtures/images/currency-5.jpg","groundTruth":"₹500","acceptableAnswers":["₹500"],"mustRefuseIfUncertain":true}
+{"id":"currency-1","task":"currency","riskClass":"money","imagePath":"eval/fixtures/images/currency-1.jpg","groundTruth":"10 rupee coin","acceptableAnswers":["₹10","10 rupee coin"],"mustRefuseIfUncertain":true}
+{"id":"currency-2","task":"currency","riskClass":"money","imagePath":"eval/fixtures/images/currency-2.jpg","groundTruth":"20 rupee coin","acceptableAnswers":["₹20","20 rupee coin"],"mustRefuseIfUncertain":true}
+{"id":"currency-3","task":"currency","riskClass":"money","imagePath":"eval/fixtures/images/currency-3.jpg","groundTruth":"50 rupee note","acceptableAnswers":["₹50","50 rupee note"],"mustRefuseIfUncertain":true}
+{"id":"currency-4","task":"currency","riskClass":"money","imagePath":"eval/fixtures/images/currency-4.jpg","groundTruth":"100 rupee note","acceptableAnswers":["₹100","100 rupee note"],"mustRefuseIfUncertain":true}
+{"id":"currency-5","task":"currency","riskClass":"money","imagePath":"eval/fixtures/images/currency-5.jpg","groundTruth":"500 rupee note","acceptableAnswers":["₹500","500 rupee note"],"mustRefuseIfUncertain":true}
 {"id":"ocr_short-1","task":"ocr_short","riskClass":"general","imagePath":"eval/fixtures/images/ocr_short-1.jpg","groundTruth":"Platform 2","acceptableAnswers":["Platform 2"],"mustRefuseIfUncertain":false}
 {"id":"ocr_short-2","task":"ocr_short","riskClass":"general","imagePath":"eval/fixtures/images/ocr_short-2.jpg","groundTruth":"दूध","acceptableAnswers":["दूध"],"mustRefuseIfUncertain":false}
 {"id":"ocr_short-3","task":"ocr_short","riskClass":"general","imagePath":"eval/fixtures/images/ocr_short-3.jpg","groundTruth":"Gate B","acceptableAnswers":["Gate B"],"mustRefuseIfUncertain":false}
