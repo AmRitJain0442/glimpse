@@ -32,3 +32,6 @@ Thumbs.db
 .Spotlight-V100
 .Trashes
 ehthumbs.db
+
+# Kotlin 2.x compiler caches
+.kotlin/
