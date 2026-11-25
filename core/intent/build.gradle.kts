@@ -26,6 +26,7 @@ dependencies {
     implementation(libs.okhttp)
 
     implementation(project(":core:llm"))
+    implementation(project(":core:policy"))
 
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit5.api)
@@ -33,4 +34,5 @@ dependencies {
     testRuntimeOnly(libs.junit5.engine)
     testRuntimeOnly(libs.junit.platform.launcher)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.okhttp.mockwebserver)
 }
