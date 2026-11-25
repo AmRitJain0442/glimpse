@@ -36,6 +36,10 @@ try {
           assert.equal(await menu.getAttribute('aria-expanded'), 'true');
           await page.keyboard.press('Escape');
           assert.equal(await menu.getAttribute('aria-expanded'), 'false');
+        } else {
+          const brand = await page.locator('.site-header .brand').boundingBox();
+          const tools = await page.locator('.site-tools').boundingBox();
+          assert.ok(Math.abs(brand.y + brand.height / 2 - tools.y - tools.height / 2) < 1);
         }
         console.log(`${width}px / ${colorScheme}: accessibility, navigation and display preferences passed`);
       } finally {

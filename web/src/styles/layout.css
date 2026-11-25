@@ -199,6 +199,19 @@
 }
 
 @media (width >= 75rem) {
+  .site-header__inner {
+    column-gap: var(--space-4);
+  }
+
+  .site-nav__list a {
+    padding-inline: var(--space-2);
+    font-size: var(--text-sm);
+  }
+
+  .site-header__cta {
+    padding-inline: var(--space-4);
+  }
+
   .site-nav__toggle {
     display: none;
   }
