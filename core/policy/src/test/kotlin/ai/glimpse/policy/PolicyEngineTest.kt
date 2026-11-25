@@ -334,6 +334,46 @@ class PolicyEngineTest {
             val decision = engine.evaluate(spec, PolicyContext())
             assertTrue(decision is PolicyDecision.RequireReadback)
         }
+
+        @Test
+        fun `blank intent is refused`() {
+            val spec = TaskSpec(intent = "   ")
+            val decision = engine.evaluate(spec, PolicyContext())
+            assertTrue(decision is PolicyDecision.Refuse)
+        }
+
+        @Test
+        fun `underscore T4 intent variant is refused`() {
+            val spec = TaskSpec(intent = "upi_pin_entry", llmClaimedTier = "T0")
+            val decision = engine.evaluate(spec, PolicyContext())
+            assertTrue(decision is PolicyDecision.Refuse)
+        }
+
+        @Test
+        fun `positive capPaise with PaymentMethod NONE is still treated as T2`() {
+            val spec = TaskSpec(
+                intent = "custom.action",
+                llmClaimedTier = "T0",
+                payment = PaymentInfo(method = PaymentMethod.NONE, capPaise = Paise.fromRupees(250)),
+            )
+            val decision = engine.evaluate(spec, PolicyContext())
+            assertTrue(decision is PolicyDecision.RequireConfirmation)
+        }
+
+        @Test
+        fun `cap overflow in daily total is refused without arithmetic crash`() {
+            val spec = TaskSpec(
+                intent = "grocery.order",
+                payment = PaymentInfo(method = PaymentMethod.UPI_USER_PIN, capPaise = Paise(Long.MAX_VALUE)),
+            )
+            val context = PolicyContext(
+                perTaskCapPaise = Paise(Long.MAX_VALUE),
+                perDayCapPaise = Paise(Long.MAX_VALUE),
+                spendTodayPaise = Paise.fromRupees(100),
+            )
+            val decision = engine.evaluate(spec, context)
+            assertTrue(decision is PolicyDecision.Refuse)
+        }
     }
 
     // ---- Helper: assertContains ----

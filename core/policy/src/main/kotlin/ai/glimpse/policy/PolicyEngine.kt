@@ -17,6 +17,10 @@ class PolicyEngine {
      * Returns the most restrictive applicable [PolicyDecision].
      */
     fun evaluate(spec: TaskSpec, context: PolicyContext): PolicyDecision {
+        if (spec.intent.isBlank()) {
+            return PolicyDecision.Refuse("Intent cannot be blank")
+        }
+
         // 1. Compute the real tier (never trust LLM's claim)
         val computedTier = computeTier(spec, context)
 
@@ -71,7 +75,7 @@ class PolicyEngine {
             return ActionTier.T3
         }
 
-        val intent = spec.intent.lowercase()
+        val intent = spec.intent.trim().lowercase().replace('_', '.').replace('-', '.')
 
         // T4 intents: never automated
         if (isT4Intent(intent)) {
@@ -84,7 +88,7 @@ class PolicyEngine {
         }
 
         // T2 intents: spends money
-        if (isT2Intent(intent) || spec.payment.method != PaymentMethod.NONE) {
+        if (isT2Intent(intent) || spec.payment.method != PaymentMethod.NONE || spec.payment.capPaise > Paise.ZERO) {
             return ActionTier.T2
         }
 
@@ -100,9 +104,10 @@ class PolicyEngine {
     private fun isT4Intent(intent: String): Boolean {
         val t4Patterns = listOf(
             "upi.pin", "pin.entry",
-            "netbanking.password", "banking.password", "banking.login",
+            "netbanking.password", "net.banking.password", "banking.password", "banking.login",
             "loan.apply", "credit.apply", "loan.request", "credit.request",
             "change.mobile", "change.email", "change.phone",
+            "mobile.change", "email.change", "phone.change",
             "register.mobile", "register.email",
         )
         return t4Patterns.any { intent.contains(it) }
@@ -114,7 +119,8 @@ class PolicyEngine {
             "payee.add", "payee.new", "beneficiary.add",
             "form.submit", "kyc.submit",
             "policy.cancel", "insurance.cancel", "subscription.cancel",
-            "cap.raise", "cap.change", "limit.change",
+            "cap.raise", "raise.cap", "cap.change", "cap.increase",
+            "limit.change", "limit.raise", "limit.increase",
         )
         return t3Patterns.any { intent.contains(it) }
     }
@@ -147,17 +153,21 @@ class PolicyEngine {
             return "Amount ₹${formatRupees(taskAmount)} exceeds per-task cap of ₹${formatRupees(context.perTaskCapPaise)}"
         }
 
-        // Per-day cap
-        val newDayTotal = Paise(context.spendTodayPaise.value + taskAmount.value)
+        // Per-day cap (guard against Long overflow)
+        val newDayTotalValue = safeAdd(context.spendTodayPaise.value, taskAmount.value)
+            ?: return "Amount ₹${formatRupees(taskAmount)} exceeds the daily cap of ₹${formatRupees(context.perDayCapPaise)}"
+        val newDayTotal = Paise(newDayTotalValue)
         if (newDayTotal > context.perDayCapPaise) {
             return "This would bring today's total to ₹${formatRupees(newDayTotal)}, exceeding the daily cap of ₹${formatRupees(context.perDayCapPaise)}"
         }
 
         // Per-merchant cap
-        val merchant = spec.provider.preferred?.lowercase()
+        val merchant = spec.provider.preferred?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
         if (merchant != null) {
             val currentMerchantSpend = context.perMerchantSpendTodayPaise[merchant] ?: Paise.ZERO
-            val newMerchantTotal = Paise(currentMerchantSpend.value + taskAmount.value)
+            val newMerchantTotalValue = safeAdd(currentMerchantSpend.value, taskAmount.value)
+                ?: return "Amount ₹${formatRupees(taskAmount)} exceeds the per-merchant cap of ₹${formatRupees(context.perMerchantCapPaise)}"
+            val newMerchantTotal = Paise(newMerchantTotalValue)
             if (newMerchantTotal > context.perMerchantCapPaise) {
                 return "This would bring spending at $merchant to ₹${formatRupees(newMerchantTotal)}, exceeding the per-merchant cap of ₹${formatRupees(context.perMerchantCapPaise)}"
             }
@@ -165,6 +175,9 @@ class PolicyEngine {
 
         return null
     }
+
+    private fun safeAdd(a: Long, b: Long): Long? =
+        if (b > Long.MAX_VALUE - a) null else a + b
 
     private fun describeT4Reason(spec: TaskSpec): String {
         val intent = spec.intent.lowercase()
@@ -192,6 +205,10 @@ class PolicyEngine {
          * Examples: 100000 paise → "1,000" (₹1,000), 10000000 paise → "1,00,000" (₹1,00,000)
          */
         internal fun formatIndianRupees(paiseValue: Long): String {
+            if (paiseValue < 0) {
+                val absValue = if (paiseValue == Long.MIN_VALUE) Long.MAX_VALUE else -paiseValue
+                return "-${formatIndianRupees(absValue)}"
+            }
             val rupees = paiseValue / 100
             val paise = paiseValue % 100
 
