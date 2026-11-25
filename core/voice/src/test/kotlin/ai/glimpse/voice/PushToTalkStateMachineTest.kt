@@ -60,4 +60,76 @@ class PushToTalkStateMachineTest {
         assertEquals(emptyList<PttAction>(), sm.onKeyUp(500L))
         assertEquals(PttState.IDLE, sm.state)
     }
+
+    @Test
+    fun `triple press within window triggers HushStopEverything and consumes final release`() {
+        val sm = PushToTalkStateMachine()
+
+        assertEquals(emptyList<PttAction>(), sm.onKeyDown(100L))
+        assertEquals(listOf(PttAction.AdjustVolumeDown), sm.onKeyUp(180L))
+
+        assertEquals(emptyList<PttAction>(), sm.onKeyDown(300L))
+        assertEquals(listOf(PttAction.AdjustVolumeDown), sm.onKeyUp(380L))
+
+        val thirdDown = sm.onKeyDown(500L, isSpeaking = true)
+        assertEquals(listOf(PttAction.HushStopEverything), thirdDown)
+        assertEquals(PttState.CONSUMED_WAITING_RELEASE, sm.state)
+
+        // Release of 3rd press does not adjust volume or emit duplicate actions.
+        assertEquals(emptyList<PttAction>(), sm.onKeyUp(560L))
+        assertEquals(PttState.IDLE, sm.state)
+    }
+
+    @Test
+    fun `three presses spaced outside triple press window do not trigger hush`() {
+        val sm = PushToTalkStateMachine(PushToTalkConfig(triplePressWindowMs = 500L))
+
+        sm.onKeyDown(0L)
+        sm.onKeyUp(80L)
+        sm.onKeyDown(300L)
+        sm.onKeyUp(380L)
+        val thirdDown = sm.onKeyDown(650L)
+
+        assertEquals(emptyList<PttAction>(), thirdDown)
+        assertEquals(listOf(PttAction.AdjustVolumeDown), sm.onKeyUp(730L))
+    }
+
+    @Test
+    fun `press while speaking triggers StopSpeech barge-in and skips volume change on short tap`() {
+        val sm = PushToTalkStateMachine()
+
+        val down = sm.onKeyDown(1_000L, isSpeaking = true)
+        assertEquals(listOf(PttAction.StopSpeech), down)
+
+        // Short release after barge-in should not lower volume.
+        assertEquals(emptyList<PttAction>(), sm.onKeyUp(1_120L))
+        assertEquals(PttState.IDLE, sm.state)
+    }
+
+    @Test
+    fun `hold after barge-in still transitions to StartListening at 400ms`() {
+        val sm = PushToTalkStateMachine()
+
+        assertEquals(listOf(PttAction.StopSpeech), sm.onKeyDown(1_000L, isSpeaking = true))
+        assertEquals(listOf(PttAction.StartListening), sm.onTick(1_400L))
+        assertEquals(listOf(PttAction.StopListeningAndSubmit(capped = false)), sm.onKeyUp(2_000L))
+    }
+
+    @Test
+    fun `very long hold caps recording at 60 seconds and ignores eventual release`() {
+        val sm = PushToTalkStateMachine()
+
+        sm.onKeyDown(1_000L)
+        assertEquals(listOf(PttAction.StartListening), sm.onTick(1_400L))
+        assertEquals(emptyList<PttAction>(), sm.onTick(30_000L))
+
+        val capActions = sm.onTick(61_400L)
+        assertEquals(listOf(PttAction.StopListeningAndSubmit(capped = true)), capActions)
+        assertEquals(PttState.CAPPED_WAITING_RELEASE, sm.state)
+        assertNull(sm.nextTimeoutDelayMs(61_400L))
+
+        // Eventual key release resets to IDLE cleanly without resubmitting or lowering volume.
+        assertEquals(emptyList<PttAction>(), sm.onKeyUp(75_000L))
+        assertEquals(PttState.IDLE, sm.state)
+    }
 }
