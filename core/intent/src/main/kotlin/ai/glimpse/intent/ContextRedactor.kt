@@ -3,7 +3,7 @@ package ai.glimpse.intent
 /**
  * Central privacy redactor that runs before every [IntentInputProvider].
  *
- * Strips screenshot and textbox context on banking, UPI, OTP, and payment screens
+ * Strips screenshot, textbox, and conversation context on banking, UPI, OTP, and payment screens
  * (PRD §3.4, §10), and also detects sensitive app names/types as defense-in-depth.
  */
 object ContextRedactor {
@@ -26,6 +26,7 @@ object ContextRedactor {
         return ctx.copy(
             screenshot = null,
             textbox = null,
+            conversation = null,
             sensitivity = if (ctx.sensitivity == ScreenSensitivity.NORMAL) {
                 ScreenSensitivity.BANKING
             } else {

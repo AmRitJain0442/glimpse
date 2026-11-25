@@ -107,7 +107,7 @@ class WisprFlowProviderTest {
     }
 
     @Test
-    fun `redacts screenshot and textbox on banking screen before sending auth message`() = runBlocking {
+    fun `redacts screenshot, textbox, and conversation on banking screen before sending auth message`() = runBlocking {
         val receivedMessages = CopyOnWriteArrayList<String>()
 
         server.enqueue(
@@ -139,6 +139,11 @@ class WisprFlowProviderTest {
             appName = "HDFC MobileBanking",
             sensitivity = ScreenSensitivity.BANKING,
             textbox = TextboxContents(beforeText = "PIN: 1234"),
+            conversation = ConversationContext(
+                id = "otp-thread",
+                participants = listOf("HDFCBK", "User"),
+                messages = listOf(ConversationMessage("assistant", "OTP is 998877")),
+            ),
             screenshot = ScreenshotContext("image/png", "c2VjcmV0"),
         )
 
@@ -147,6 +152,7 @@ class WisprFlowProviderTest {
         val authContext = Json.parseToJsonElement(receivedMessages[0]).jsonObject["context"]!!.jsonObject
         assertNull(authContext["screenshot"])
         assertNull(authContext["textbox_contents"])
+        assertNull(authContext["conversation"])
         assertTrue(authContext["dictionary_context"]!!.jsonArray.isEmpty())
     }
 
