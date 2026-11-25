@@ -183,3 +183,8 @@ main:focus {
     outline-color: Highlight;
   }
 }
+
+/* Components set display; make sure the hidden attribute still wins. */
+[hidden] {
+  display: none !important;
+}

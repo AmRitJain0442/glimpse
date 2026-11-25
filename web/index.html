@@ -6,6 +6,9 @@
     <title>Glimpse: say it, hear it, done</title>
     <meta name="description" content="Glimpse is a voice-first assistant for blind and low-vision people in India. It sees the screen, does the errand inside apps that ignore your screen reader, and never moves a rupee you didn't hear first." />
     <meta name="color-scheme" content="light dark" />
+    <meta property="og:title" content="Glimpse: say it, hear it, done" />
+    <meta property="og:description" content="The assistant that sees and does, for people who can't see the screen. In development, India first." />
+    <meta property="og:type" content="website" />
     <!-- Runs before first paint so a stored theme or motion choice never flashes. -->
     <script>
       (function () {
@@ -28,17 +31,67 @@
 
     <header class="site-header">
       <div class="wrap site-header__inner">
-        <a class="brand" href="./"><g-mark class="brand__mark"></g-mark><span class="brand__word" data-dot>Glimpse</span></a>
+        <a class="brand" href="#top">
+          <g-mark class="brand__mark"></g-mark>
+          <span class="brand__word" data-dot>Glimpse</span>
+        </a>
+
+        <nav class="site-nav" id="site-nav" aria-label="Sections">
+          <ul class="site-nav__list">
+            <li><a href="#problem">Problem</a></li>
+            <li><a href="#how">How it works</a></li>
+            <li><a href="#features">Features</a></li>
+            <li><a href="#trust">Trust</a></li>
+            <li><a href="#community">Community</a></li>
+            <li><a href="#faq">FAQ</a></li>
+          </ul>
+        </nav>
+
         <div class="site-tools">
+          <!-- Labels are visually hidden here to fit; the footer repeats these
+               controls with visible labels. -->
           <button type="button" class="tool" data-theme-toggle aria-pressed="false" hidden>
-            <span class="tool__label">Dark theme</span>
+            <g-icon name="moon" class="tool__icon"></g-icon>
+            <span class="visually-hidden">Dark theme</span>
+          </button>
+          <button type="button" class="tool" data-motion-toggle aria-pressed="false" hidden>
+            <g-icon name="pause" class="tool__icon"></g-icon>
+            <span class="visually-hidden">Pause animations</span>
+          </button>
+          <!-- TODO(founder): the beta link is set in web/.env (VITE_BETA_HREF). -->
+          <a class="button button--primary site-header__cta" href="%VITE_BETA_HREF%">Join the beta</a>
+          <button type="button" class="tool site-nav__toggle" aria-expanded="false" aria-controls="site-nav" hidden>
+            <g-icon name="menu" class="tool__icon"></g-icon>
+            <span class="tool__label">Menu</span>
           </button>
         </div>
       </div>
     </header>
 
     <main id="main" tabindex="-1">
-      <h1 class="hero__title" data-dot>Say it.<br>Hear it.<br>Done.</h1>
+      <section class="hero" aria-labelledby="hero-title">
+        <canvas class="hero__field" aria-hidden="true"></canvas>
+        <div class="wrap hero__inner">
+          <div class="hero__copy">
+            <p class="eyebrow"><span class="eyebrow__dot" aria-hidden="true"></span>In development · Android with TalkBack · India first</p>
+            <p class="hero__wordmark" data-dot>Glimpse</p>
+            <h1 class="hero__title" id="hero-title" data-dot="line">Say it.<br>Hear it.<br>Done.</h1>
+            <p class="hero__sub">The assistant that sees and does, for people who can’t see the screen.</p>
+            <div class="hero__actions">
+              <!-- TODO(founder): the beta link is set in web/.env (VITE_BETA_HREF). -->
+              <a class="button button--primary button--large" href="%VITE_BETA_HREF%">Join the beta</a>
+              <a class="button button--ghost button--large" href="#how">See how it works</a>
+            </div>
+            <p class="hero__note">
+              Glimpse is being built now and nothing here has launched. First comes a closed beta for
+              100 people, run with an NGO partner.
+            </p>
+          </div>
+          <div class="hero__visual">
+            <g-mark class="hero__mark" off></g-mark>
+          </div>
+        </div>
+      </section>
     </main>
   </body>
 </html>

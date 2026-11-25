@@ -57,6 +57,13 @@ describe('renderDotText', () => {
     expect(result.html).toContain(`--max:${runWidth(font, 9)}`);
   });
 
+  it('can fit whole lines instead of words', () => {
+    const result = renderDotText(font, 'HEAR IT.\nDONE.', { fit: 'line' });
+    const expected = runWidth(font, 4) + font.wordSpacing + runWidth(font, 3);
+    expect(result.longestLine).toBe(expected);
+    expect(result.html).toContain(`--max:${expected}`);
+  });
+
   it('splits lines on newlines', () => {
     const { html } = renderDotText(font, 'SAY IT.\nHEAR IT.\nDONE.');
     expect(html.match(/class="dot-line"/g)).toHaveLength(3);
@@ -112,7 +119,8 @@ describe('HTML transforms', () => {
   });
 
   it('turns <br> into dot lines and a space for screen readers', () => {
-    const out = renderDotElements('<h1 class="t" data-dot>Say it.<br>Done.</h1>', font);
+    const out = renderDotElements('<h1 class="t" data-dot="line">Say it.<br>Done.</h1>', font);
+    expect(out).toContain(`--max:${runWidth(font, 3) + font.wordSpacing + runWidth(font, 3)}`);
     expect(out).toContain('class="t dot-reveal"');
     expect(out).toContain('<span class="visually-hidden">Say it. Done.</span>');
     expect(out.match(/class="dot-line"/g)).toHaveLength(2);

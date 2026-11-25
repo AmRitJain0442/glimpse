@@ -38,6 +38,16 @@ export interface RenderedText {
   columns: number;
   /** Widest single word in dot columns; a word never breaks across lines. */
   longestWord: number;
+  /** Widest line in dot columns, including word spacing. */
+  longestLine: number;
+}
+
+export interface DotTextOptions {
+  /**
+   * What must fit the container without wrapping: each word (default), or each
+   * whole line, for short display lines such as the hero.
+   */
+  fit?: 'word' | 'line';
 }
 
 type Segment = { kind: 'dots'; chars: string } | { kind: 'fallback'; chars: string };
@@ -145,9 +155,10 @@ export function runWidth(font: DotFont, length: number): number {
  * dots), so Hindi or a rupee sign still reads correctly.
  * Lines are separated by "\n"; words by whitespace.
  */
-export function renderDotText(font: DotFont, text: string): RenderedText {
+export function renderDotText(font: DotFont, text: string, options: DotTextOptions = {}): RenderedText {
   let column = 0;
   let longestWord = 0;
+  let longestLine = 0;
   const lines = text
     .toUpperCase()
     .split('\n')
@@ -156,6 +167,7 @@ export function renderDotText(font: DotFont, text: string): RenderedText {
   if (lines.length === 0) invalid('display text is empty');
 
   const linesHtml = lines.map((words) => {
+    let lineWidth = (words.length - 1) * font.wordSpacing;
     const wordsHtml = words.map((word) => {
       let wordWidth = 0;
       const segmentsHtml = segmentsOf(font, word).map((segment, index) => {
@@ -188,18 +200,22 @@ export function renderDotText(font: DotFont, text: string): RenderedText {
         return `<svg class="dot-svg" viewBox="0 0 ${width} ${font.rows}" style="--w:${width}" ${DOT_STROKE}>${paths}</svg>`;
       });
       longestWord = Math.max(longestWord, wordWidth);
+      lineWidth += wordWidth;
       return `<span class="dot-word">${segmentsHtml.join('')}</span>`;
     });
+    longestLine = Math.max(longestLine, lineWidth);
     return `<span class="dot-line">${wordsHtml.join('')}</span>`;
   });
 
   const columns = Math.max(column - font.letterSpacing, 1);
   const step = Math.min(REVEAL_STEP_MS, (REVEAL_BUDGET_MS - REVEAL_DOT_MS) / Math.max(columns - 1, 1));
-  const style = `--max:${longestWord};--rows:${font.rows};--ls:${font.letterSpacing};--ws:${font.wordSpacing};--step:${num(step)}ms;--dot:${REVEAL_DOT_MS}ms`;
+  const fit = options.fit === 'line' ? longestLine : longestWord;
+  const style = `--max:${fit};--rows:${font.rows};--ls:${font.letterSpacing};--ws:${font.wordSpacing};--step:${num(step)}ms;--dot:${REVEAL_DOT_MS}ms`;
   return {
     html: `<span class="dot-text" aria-hidden="true" style="${style}">${linesHtml.join('')}</span>`,
     columns,
     longestWord,
+    longestLine,
   };
 }
 
