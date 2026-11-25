@@ -11,10 +11,13 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 4173 --strictPort",
-    "test": "vitest run"
+    "test": "vitest run",
+    "screenshots": "node scripts/screenshots.mjs"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.0",
     "@types/node": "24.19.2",
+    "playwright-core": "1.65.0",
     "typescript": "6.0.3",
     "vite": "8.1.7",
     "vitest": "5.1.0"
