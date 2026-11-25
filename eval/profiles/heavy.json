@@ -1,0 +1,9 @@
+{
+  "snapshots": 900,
+  "escalations": 90,
+  "documents": 20,
+  "liveMinutes": 30,
+  "sttMinutes": 120,
+  "cleanupCalls": 240,
+  "agentSteps": 300
+}

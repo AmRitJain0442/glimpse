@@ -1,0 +1,37 @@
+{
+  "snapshots": {
+    "unitInr": 0.06,
+    "source": null,
+    "verifiedOn": null
+  },
+  "escalations": {
+    "unitInr": 0.2,
+    "source": null,
+    "verifiedOn": null
+  },
+  "documents": {
+    "unitInr": 0.4,
+    "source": null,
+    "verifiedOn": null
+  },
+  "liveMinutes": {
+    "unitInr": 4.8,
+    "source": null,
+    "verifiedOn": null
+  },
+  "sttMinutes": {
+    "unitInr": 0.5,
+    "source": null,
+    "verifiedOn": null
+  },
+  "cleanupCalls": {
+    "unitInr": 0.1,
+    "source": null,
+    "verifiedOn": null
+  },
+  "agentSteps": {
+    "unitInr": 0.2,
+    "source": null,
+    "verifiedOn": null
+  }
+}
