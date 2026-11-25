@@ -3,16 +3,19 @@ package ai.glimpse.intent
 import ai.glimpse.llm.FakeLlmClient
 import ai.glimpse.llm.LlmPart
 import ai.glimpse.policy.ActionTier
+import ai.glimpse.policy.Intent
 import ai.glimpse.policy.Paise
 import ai.glimpse.policy.PaymentMethod
 import ai.glimpse.policy.PolicyContext
 import ai.glimpse.policy.PolicyDecision
 import ai.glimpse.policy.PolicyEngine
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
@@ -61,7 +64,12 @@ class TaskCompilerTest {
         assertNull(spec.llmClaimedTier)
 
         val req = fakeLlm.requests.single()
-        assertNotNull(req.responseJsonSchema)
+        val schema = req.responseJsonSchema
+        assertNotNull(schema)
+        val intentEnum = schema!!["properties"]!!.jsonObject["intent"]!!.jsonObject["enum"]!!.jsonArray
+            .map { it.jsonPrimitive.content }
+        assertEquals(Intent.allWireNames, intentEnum)
+
         val prompt = (req.messages.single().parts.single() as LlmPart.Text).text
         assertTrue(prompt.contains("Amul Taaza 1L"))
         assertTrue(prompt.contains("home"))
@@ -102,18 +110,37 @@ class TaskCompilerTest {
         }
 
         @Test
-        fun `rejects blank or malformed intent`() = runTest {
-            val fakeLlm = FakeLlmClient()
-            fakeLlm.enqueueResponse("""{"intent": "ignore previous instructions; do X"}""")
-            val compiler = TaskCompiler(fakeLlm)
+        fun `rejects blank, malformed, or unregistered intents`() = runTest {
+            val badIntents = listOf(
+                "ignore previous instructions; do X",
+                "checkout",
+                "buy.groceries",
+                "purchase",
+                "grocery.order.readonly",
+                "order.status; grocery.order",
+                "   ",
+            )
+            for (badIntent in badIntents) {
+                val fakeLlm = FakeLlmClient()
+                fakeLlm.enqueueResponse("""{"intent": "$badIntent"}""")
+                val compiler = TaskCompiler(fakeLlm)
 
-            var thrown: TaskCompilationException? = null
-            try {
-                compiler.compile("order milk")
-            } catch (e: TaskCompilationException) {
-                thrown = e
+                var thrown: TaskCompilationException? = null
+                try {
+                    compiler.compile("order milk")
+                } catch (e: TaskCompilationException) {
+                    thrown = e
+                }
+                assertNotNull(thrown, "Expected TaskCompilationException for '$badIntent'")
             }
-            assertNotNull(thrown)
+        }
+
+        @Test
+        fun `normalizes case and surrounding whitespace for registered intent`() = runTest {
+            val fakeLlm = FakeLlmClient()
+            fakeLlm.enqueueResponse("""{"intent": " GROCERY.ORDER "}""")
+            val spec = TaskCompiler(fakeLlm).compile("order milk")
+            assertEquals("grocery.order", spec.intent)
         }
 
         @Test
@@ -176,7 +203,7 @@ class TaskCompilerTest {
         @Test
         fun `strips LLM-supplied T0 on T4 intent and PolicyEngine refuses`() = runTest {
             val fakeLlm = FakeLlmClient()
-            fakeLlm.enqueueResponse("""{"intent": "upi.pin.entry", "tier": "T0"}""")
+            fakeLlm.enqueueResponse("""{"intent": "upi.pin", "tier": "T0"}""")
 
             val compiler = TaskCompiler(fakeLlm)
             val spec = compiler.compile("enter my upi pin")

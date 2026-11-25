@@ -30,7 +30,7 @@ class PolicyEngineTest {
 
         @Test
         fun `T1 for draft and compose`() {
-            val spec = TaskSpec(intent = "reply.compose")
+            val spec = TaskSpec(intent = "reply.draft")
             assertEquals(ActionTier.T1, engine.computeTier(spec, PolicyContext()))
         }
 
@@ -47,12 +47,13 @@ class PolicyEngineTest {
         }
 
         @Test
-        fun `T2 when payment method is set even for unrecognized intent`() {
+        fun `unknown intent is refused even when payment method is set`() {
             val spec = TaskSpec(
                 intent = "some.custom.action",
                 payment = PaymentInfo(method = PaymentMethod.UPI_USER_PIN, capPaise = Paise.fromRupees(100))
             )
-            assertEquals(ActionTier.T2, engine.computeTier(spec, PolicyContext()))
+            assertNull(engine.computeTier(spec, PolicyContext()))
+            assertTrue(engine.evaluate(spec, PolicyContext()) is PolicyDecision.Refuse)
         }
 
         @Test
@@ -68,14 +69,14 @@ class PolicyEngineTest {
         }
 
         @Test
-        fun `T3 for cancelling a subscription`() {
-            val spec = TaskSpec(intent = "subscription.cancel")
+        fun `T3 for cancelling a policy`() {
+            val spec = TaskSpec(intent = "policy.cancel")
             assertEquals(ActionTier.T3, engine.computeTier(spec, PolicyContext()))
         }
 
         @Test
         fun `T4 for UPI PIN entry`() {
-            val spec = TaskSpec(intent = "upi.pin.entry")
+            val spec = TaskSpec(intent = "upi.pin")
             assertEquals(ActionTier.T4, engine.computeTier(spec, PolicyContext()))
         }
 
@@ -99,9 +100,63 @@ class PolicyEngineTest {
 
         @Test
         fun `raising a cap is itself T3`() {
-            val spec = TaskSpec(intent = "settings.update")
+            val spec = TaskSpec(intent = "cap.raise")
             val context = PolicyContext(isCapChangeRequest = true)
             assertEquals(ActionTier.T3, engine.computeTier(spec, context))
+        }
+
+        @Test
+        fun `every closed Intent registry entry maps to its declared tier`() {
+            val expectedTiers = mapOf(
+                "order.status" to ActionTier.T0,
+                "search.products" to ActionTier.T0,
+                "read.message" to ActionTier.T0,
+                "cart.add" to ActionTier.T1,
+                "cart.remove" to ActionTier.T1,
+                "reply.draft" to ActionTier.T1,
+                "grocery.order" to ActionTier.T2,
+                "bill.pay" to ActionTier.T2,
+                "phone.recharge" to ActionTier.T2,
+                "payment.send" to ActionTier.T2,
+                "email.send.boss" to ActionTier.T3,
+                "email.send.hr" to ActionTier.T3,
+                "payee.add" to ActionTier.T3,
+                "cap.raise" to ActionTier.T3,
+                "form.submit" to ActionTier.T3,
+                "policy.cancel" to ActionTier.T3,
+                "upi.pin" to ActionTier.T4,
+                "netbanking.password" to ActionTier.T4,
+                "loan.apply" to ActionTier.T4,
+                "change.mobile" to ActionTier.T4,
+                "change.email" to ActionTier.T4,
+            )
+            assertEquals(expectedTiers.keys, Intent.entries.map { it.wireName }.toSet())
+            for ((wireName, expectedTier) in expectedTiers) {
+                val tier = engine.computeTier(TaskSpec(intent = wireName), PolicyContext())
+                assertEquals(expectedTier, tier, "Mismatch for $wireName")
+            }
+        }
+
+        @Test
+        fun `unknown intents fail closed with Refuse`() {
+            for (badIntent in listOf("checkout", "buy.groceries", "purchase", "unknown.action")) {
+                val spec = TaskSpec(intent = badIntent)
+                assertNull(engine.computeTier(spec, PolicyContext()), "Expected null tier for $badIntent")
+                val decision = engine.evaluate(spec, PolicyContext())
+                assertTrue(decision is PolicyDecision.Refuse, "Expected Refuse for $badIntent")
+            }
+        }
+
+        @Test
+        fun `near-miss spoofs normalize case and whitespace only`() {
+            val normalizedValid = TaskSpec(intent = "GROCERY.ORDER ")
+            assertEquals(ActionTier.T2, engine.computeTier(normalizedValid, PolicyContext()))
+
+            for (spoof in listOf("grocery.order.readonly", "order.status; grocery.order", "grocery_order")) {
+                val spec = TaskSpec(intent = spoof)
+                assertNull(engine.computeTier(spec, PolicyContext()), "Expected null tier for spoof '$spoof'")
+                assertTrue(engine.evaluate(spec, PolicyContext()) is PolicyDecision.Refuse)
+            }
         }
     }
 
@@ -126,7 +181,7 @@ class PolicyEngineTest {
         @Test
         fun `LLM claiming T1 for a T4 intent is overridden to Refuse`() {
             val spec = TaskSpec(
-                intent = "upi.pin.entry",
+                intent = "upi.pin",
                 llmClaimedTier = "T1"
             )
             val decision = engine.evaluate(spec, PolicyContext())
@@ -221,7 +276,7 @@ class PolicyEngineTest {
 
         @Test
         fun `raising cap is T3 with cooling`() {
-            val spec = TaskSpec(intent = "settings.cap")
+            val spec = TaskSpec(intent = "cap.raise")
             val context = PolicyContext(isCapChangeRequest = true)
             val decision = engine.evaluate(spec, context)
             assertTrue(decision is PolicyDecision.RequireConfirmation)
@@ -350,9 +405,9 @@ class PolicyEngineTest {
         }
 
         @Test
-        fun `positive capPaise with PaymentMethod NONE is still treated as T2`() {
+        fun `positive capPaise with PaymentMethod NONE on known intent escalates to T2`() {
             val spec = TaskSpec(
-                intent = "custom.action",
+                intent = "order.status",
                 llmClaimedTier = "T0",
                 payment = PaymentInfo(method = PaymentMethod.NONE, capPaise = Paise.fromRupees(250)),
             )

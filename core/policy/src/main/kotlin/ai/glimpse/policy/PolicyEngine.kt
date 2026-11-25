@@ -18,16 +18,18 @@ class PolicyEngine {
      */
     fun evaluate(spec: TaskSpec, context: PolicyContext): PolicyDecision {
         if (spec.intent.isBlank()) {
-            return PolicyDecision.Refuse("Intent cannot be blank")
+            return PolicyDecision.Refuse("Intent cannot be blank (unknown_intent)")
         }
 
-        // 1. Compute the real tier (never trust LLM's claim)
+        // 1. Compute the real tier (never trust LLM's claim); unknown intents fail closed
         val computedTier = computeTier(spec, context)
+            ?: return PolicyDecision.Refuse("Unknown intent: '${spec.intent.trim()}' (unknown_intent)")
 
         // 2. T4 is always refused
         if (computedTier == ActionTier.T4) {
+            val registered = Intent.fromWireName(spec.intent)
             return PolicyDecision.Refuse(
-                reason = "This action cannot be automated: ${describeT4Reason(spec)}"
+                reason = "This action cannot be automated: ${describeT4Reason(registered)}"
             )
         }
 
@@ -50,7 +52,7 @@ class PolicyEngine {
         return when (computedTier) {
             ActionTier.T0 -> PolicyDecision.Allow
             ActionTier.T1 -> PolicyDecision.RequireReadback(
-                template = "Action: ${spec.intent}. Say 'stop' within 30 seconds to undo."
+                template = "Action: ${spec.intent.trim().lowercase()}. Say 'stop' within 30 seconds to undo."
             )
             ActionTier.T2 -> PolicyDecision.RequireConfirmation(
                 phrase = "confirm"
@@ -65,83 +67,28 @@ class PolicyEngine {
     }
 
     /**
-     * Compute the real action tier from the task intent and context.
-     * If the LLM claims a lower tier, we ignore it and use ours.
-     * If the LLM claims a *higher* tier, we still use ours (the engine is authoritative).
+     * Compute the real action tier from the closed [Intent] registry and context.
+     * Returns `null` if [spec.intent] is not in the closed registry.
+     * If the LLM claims a lower or higher tier, we ignore it and use ours.
      */
-    fun computeTier(spec: TaskSpec, context: PolicyContext): ActionTier {
-        // Cap changes are always T3
-        if (context.isCapChangeRequest) {
-            return ActionTier.T3
-        }
+    fun computeTier(spec: TaskSpec, context: PolicyContext): ActionTier? {
+        val registered = Intent.fromWireName(spec.intent) ?: return null
 
-        val intent = spec.intent.trim().lowercase().replace('_', '.').replace('-', '.')
-
-        // T4 intents: never automated
-        if (isT4Intent(intent)) {
+        if (registered.tier == ActionTier.T4) {
             return ActionTier.T4
         }
 
-        // T3 intents: irreversible / identity
-        if (isT3Intent(intent)) {
-            return ActionTier.T3
+        // Cap changes are at least T3
+        if (context.isCapChangeRequest) {
+            return maxOf(registered.tier, ActionTier.T3)
         }
 
-        // T2 intents: spends money
-        if (isT2Intent(intent) || spec.payment.method != PaymentMethod.NONE || spec.payment.capPaise > Paise.ZERO) {
-            return ActionTier.T2
+        // Any known non-T3 intent carrying payment fields escalates to at least T2
+        if (spec.payment.method != PaymentMethod.NONE || spec.payment.capPaise > Paise.ZERO) {
+            return maxOf(registered.tier, ActionTier.T2)
         }
 
-        // T1 intents: reversible mutations
-        if (isT1Intent(intent)) {
-            return ActionTier.T1
-        }
-
-        // Default: T0 read-only
-        return ActionTier.T0
-    }
-
-    private fun isT4Intent(intent: String): Boolean {
-        val t4Patterns = listOf(
-            "upi.pin", "pin.entry",
-            "netbanking.password", "net.banking.password", "banking.password", "banking.login",
-            "loan.apply", "credit.apply", "loan.request", "credit.request",
-            "change.mobile", "change.email", "change.phone",
-            "mobile.change", "email.change", "phone.change",
-            "register.mobile", "register.email",
-        )
-        return t4Patterns.any { intent.contains(it) }
-    }
-
-    private fun isT3Intent(intent: String): Boolean {
-        val t3Patterns = listOf(
-            "email.send.boss", "email.send.hr", "email.formal",
-            "payee.add", "payee.new", "beneficiary.add",
-            "form.submit", "kyc.submit",
-            "policy.cancel", "insurance.cancel", "subscription.cancel",
-            "cap.raise", "raise.cap", "cap.change", "cap.increase",
-            "limit.change", "limit.raise", "limit.increase",
-        )
-        return t3Patterns.any { intent.contains(it) }
-    }
-
-    private fun isT2Intent(intent: String): Boolean {
-        val t2Patterns = listOf(
-            "order.place", "order.confirm",
-            "bill.pay", "payment.send", "payment.make",
-            "grocery.order", "food.order",
-            "recharge", "transfer",
-        )
-        return t2Patterns.any { intent.contains(it) }
-    }
-
-    private fun isT1Intent(intent: String): Boolean {
-        val t1Patterns = listOf(
-            "cart.add", "cart.remove", "cart.update",
-            "draft", "reply.compose", "message.compose",
-            "wishlist", "bookmark", "save",
-        )
-        return t1Patterns.any { intent.contains(it) }
+        return registered.tier
     }
 
     private fun checkSpendingCaps(spec: TaskSpec, context: PolicyContext): String? {
@@ -179,18 +126,13 @@ class PolicyEngine {
     private fun safeAdd(a: Long, b: Long): Long? =
         if (b > Long.MAX_VALUE - a) null else a + b
 
-    private fun describeT4Reason(spec: TaskSpec): String {
-        val intent = spec.intent.lowercase()
-        return when {
-            intent.contains("pin") -> "UPI PIN entry must be done by the user"
-            intent.contains("password") || intent.contains("login") ->
-                "Banking passwords and logins cannot be automated"
-            intent.contains("loan") || intent.contains("credit") ->
-                "Loan and credit applications cannot be automated"
-            intent.contains("mobile") || intent.contains("email") || intent.contains("phone") ->
-                "Changing registered contact information cannot be automated"
-            else -> "This action type is classified as never-automated (T4)"
-        }
+    private fun describeT4Reason(intent: Intent?): String = when (intent) {
+        Intent.UPI_PIN -> "UPI PIN entry must be done by the user"
+        Intent.NETBANKING_PASSWORD -> "Banking passwords and logins cannot be automated"
+        Intent.LOAN_APPLY -> "Loan and credit applications cannot be automated"
+        Intent.CHANGE_MOBILE, Intent.CHANGE_EMAIL ->
+            "Changing registered contact information cannot be automated"
+        else -> "This action type is classified as never-automated (T4)"
     }
 
     companion object {
