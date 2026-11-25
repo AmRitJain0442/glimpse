@@ -5,6 +5,7 @@ import ai.glimpse.a11y.AccessibilityServiceStatus
 import ai.glimpse.audit.AuditLog
 import ai.glimpse.data.ApiKeySettings
 import ai.glimpse.data.ApiKeyStore
+import ai.glimpse.data.ThemeMode
 import ai.glimpse.llm.ModelConfig
 import ai.glimpse.speech.AndroidOnDeviceSpeechRecognizer
 import ai.glimpse.ui.AboutStatusScreen
@@ -104,6 +105,8 @@ class MainActivity : ComponentActivity() {
             }
             GlimpseTheme(darkTheme = darkTheme) {
                 GlimpseAppShell(
+                    themeMode = themeMode,
+                    onThemeModeChange = app.themePreferences::setMode,
                     apiKeyStore = app.apiKeyStore,
                     accessibilityPreferences = app.accessibilityPreferences,
                     speechRecognizer = app.speechRecognizer,
@@ -117,6 +120,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun GlimpseAppShell(
+    themeMode: ThemeMode,
+    onThemeModeChange: (ThemeMode) -> Unit,
     apiKeyStore: ApiKeyStore,
     accessibilityPreferences: AccessibilityPreferences,
     speechRecognizer: AndroidOnDeviceSpeechRecognizer,
@@ -234,6 +239,8 @@ private fun GlimpseAppShell(
                                 isPttEnabled = enabled
                                 accessibilityPreferences.setPttEnabled(enabled)
                             },
+                            themeMode = themeMode,
+                            onThemeModeChange = onThemeModeChange,
                             onSaveKeys = apiKeyStore::saveKeys,
                             onClearKeys = apiKeyStore::clearKeys,
                         )
