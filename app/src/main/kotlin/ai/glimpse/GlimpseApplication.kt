@@ -7,6 +7,7 @@ import ai.glimpse.audit.AuditLog
 import ai.glimpse.audit.FileAuditStorage
 import ai.glimpse.data.ApiKeySettings
 import ai.glimpse.data.ApiKeyStore
+import ai.glimpse.data.ThemePreferenceStore
 import ai.glimpse.intent.GeminiCleanupProvider
 import ai.glimpse.intent.OnDeviceSpeechProvider
 import ai.glimpse.intent.ProviderRouter
@@ -37,6 +38,9 @@ class GlimpseApplication : Application(), GlimpseA11yDependenciesProvider {
     lateinit var accessibilityPreferences: AccessibilityPreferences
         private set
 
+    lateinit var themePreferences: ThemePreferenceStore
+        private set
+
     lateinit var speechRecognizer: AndroidOnDeviceSpeechRecognizer
         private set
 
@@ -55,6 +59,7 @@ class GlimpseApplication : Application(), GlimpseA11yDependenciesProvider {
         super.onCreate()
         apiKeyStore = ApiKeyStore(this)
         accessibilityPreferences = AccessibilityPreferences(this)
+        themePreferences = ThemePreferenceStore(this)
         speechRecognizer = AndroidOnDeviceSpeechRecognizer(this)
         auditLog = AuditLog(
             storage = FileAuditStorage(

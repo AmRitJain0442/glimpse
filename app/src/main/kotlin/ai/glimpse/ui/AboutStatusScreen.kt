@@ -7,20 +7,34 @@ import ai.glimpse.llm.ModelConfig
 import ai.glimpse.policy.EvaluationPhase
 import ai.glimpse.policy.Paise
 import ai.glimpse.policy.PolicyContext
+import ai.glimpse.ui.components.DotMatrixText
+import ai.glimpse.ui.components.EnterItem
+import ai.glimpse.ui.components.GlimpseCard
+import ai.glimpse.ui.components.GlimpsePage
+import ai.glimpse.ui.components.ScreenHeader
+import ai.glimpse.ui.components.SecondaryButton
+import ai.glimpse.ui.components.SectionLabel
+import ai.glimpse.ui.components.StatusChip
+import ai.glimpse.ui.theme.Glimpse
+import ai.glimpse.ui.theme.GlimpseMotion
+import ai.glimpse.ui.theme.glimpseTween
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,14 +44,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
+/** Audit-log integrity as last verified. */
+private sealed interface AuditState {
+    data object Checking : AuditState
+    data class Valid(val entries: Int) : AuditState
+    data class Invalid(val reason: String) : AuditState
+}
+
+/**
+ * Status: an at-a-glance dashboard (service, mic, speech recogniser, models, audit log,
+ * push-to-talk) followed by the detailed readouts. Each tile is one TalkBack stop that
+ * reads its label and value, e.g. "Audit log, 12 entries, Chain valid".
+ */
 @Composable
 fun AboutStatusScreen(
     storedSettings: ApiKeySettings,
@@ -53,14 +79,12 @@ fun AboutStatusScreen(
 ) {
     val scope = rememberCoroutineScope()
     val defaultPolicy = remember { PolicyContext(evaluationPhase = EvaluationPhase.PLAN) }
-    var auditStatusText by remember { mutableStateOf("Checking audit log...") }
+    var audit by remember { mutableStateOf<AuditState>(AuditState.Checking) }
 
     suspend fun refreshAuditStatus() {
-        auditStatusText = when (val result = auditLog.verify()) {
-            is AuditVerificationResult.Valid ->
-                "Hash chain valid (${result.entryCount} entries)"
-            is AuditVerificationResult.Invalid ->
-                "Verification warning: ${result.reason}"
+        audit = when (val result = auditLog.verify()) {
+            is AuditVerificationResult.Valid -> AuditState.Valid(result.entryCount)
+            is AuditVerificationResult.Invalid -> AuditState.Invalid(result.reason)
         }
     }
 
@@ -68,185 +92,264 @@ fun AboutStatusScreen(
         refreshAuditStatus()
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Text(
-            text = "About and System Status",
-            style = MaterialTheme.typography.headlineSmall,
-            modifier = Modifier.semantics { heading() },
-        )
+    val speechText = when {
+        isOnDeviceSpeechAvailable -> "On-device"
+        isAnySpeechAvailable -> "Platform only"
+        else -> "Unavailable"
+    }
+    val models = listOf(modelConfig.flashLite, modelConfig.flash)
 
-        StatusCard(title = "About Glimpse") {
-            Text(
-                text = "Glimpse is a voice-first Android assistant for blind and low-vision users. Sprint 1B adds the verified AccessibilityService, volume-down push-to-talk, TalkBack-safe audio output, and Screen Sight.",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                text = "Version: 0.2.0 (Sprint 1B: Accessibility & Screen Sight)",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+    GlimpsePage(modifier = modifier) {
+        ScreenHeader(title = "Status")
+
+        EnterItem(index = 0) {
+            DashboardGrid(
+                tiles = listOf(
+                    {
+                        StatusTile("Glimpse service") {
+                            StatusChip(isAccessibilityEnabled, "Enabled", "Not enabled")
+                        }
+                    },
+                    {
+                        StatusTile("Microphone") {
+                            StatusChip(hasAudioPermission, "Granted", "Not granted")
+                        }
+                    },
+                    {
+                        StatusTile("Speech recogniser") {
+                            StatusChip(isAnySpeechAvailable, speechText, speechText)
+                        }
+                    },
+                    {
+                        StatusTile("Push-to-talk") {
+                            StatusChip(isPttEnabled, "On", "Off")
+                        }
+                    },
+                    {
+                        StatusTile("Models") {
+                            CountNumeral(models.size, "${models.size} models configured")
+                            Text(
+                                text = if (storedSettings.hasGeminiKey) "Gemini key saved" else "Gemini key missing",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Glimpse.colors.onSurfaceVariant,
+                            )
+                        }
+                    },
+                    {
+                        StatusTile("Audit log") {
+                            when (val state = audit) {
+                                AuditState.Checking -> Text("Checking…", style = MaterialTheme.typography.titleMedium)
+                                is AuditState.Valid -> {
+                                    CountNumeral(state.entries, "${state.entries} entries")
+                                    StatusChip(isOn = true, onText = "Chain valid", offText = "")
+                                }
+                                is AuditState.Invalid -> StatusChip(
+                                    isOn = false,
+                                    onText = "",
+                                    offText = "Check failed",
+                                    offIsError = true,
+                                )
+                            }
+                        }
+                    },
+                ),
             )
         }
 
-        StatusCard(title = "Accessibility & Screen Sight") {
-            Text(
-                text = if (isAccessibilityEnabled) {
-                    "Glimpse Accessibility Service: Enabled (isAccessibilityTool=true)"
-                } else {
-                    "Glimpse Accessibility Service: Not enabled — enable in Setup"
-                },
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                text = if (isPttEnabled) {
-                    "Volume-down Push-to-Talk: Enabled"
-                } else {
-                    "Volume-down Push-to-Talk: Disabled (escape hatch)"
-                },
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-
-        StatusCard(title = "Speech Recognition and Microphone") {
-            Text(
-                text = when {
-                    isOnDeviceSpeechAvailable -> "On-device SpeechRecognizer: Available (offline ready)"
-                    isAnySpeechAvailable -> "SpeechRecognizer: Platform service available (on-device unavailable)"
-                    else -> "SpeechRecognizer: Not available on this device"
-                },
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                text = if (hasAudioPermission) {
-                    "Microphone permission: Granted"
-                } else {
-                    "Microphone permission: Not granted"
-                },
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            if (!hasAudioPermission) {
-                Spacer(modifier = Modifier.height(4.dp))
-                OutlinedButton(
-                    onClick = onRequestAudioPermission,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = AccessibleTouchTargetMin)
-                        .semantics {
-                            contentDescription = "Grant microphone permission for speech input"
-                        },
-                ) {
-                    Text("Grant microphone permission")
+        EnterItem(index = 1) {
+            DetailSection("Speech and microphone") {
+                BodyLine(
+                    when {
+                        isOnDeviceSpeechAvailable -> "On-device SpeechRecognizer: available (offline ready)"
+                        isAnySpeechAvailable -> "SpeechRecognizer: platform service available (on-device unavailable)"
+                        else -> "SpeechRecognizer: not available on this device"
+                    },
+                )
+                BodyLine(if (hasAudioPermission) "Microphone permission: granted" else "Microphone permission: not granted")
+                BodyLine(
+                    if (isAccessibilityEnabled) {
+                        "Glimpse Accessibility Service: enabled (isAccessibilityTool=true)"
+                    } else {
+                        "Glimpse Accessibility Service: not enabled. Turn it on in Setup."
+                    },
+                )
+                if (!hasAudioPermission) {
+                    SecondaryButton(
+                        text = "Grant microphone permission",
+                        onClick = onRequestAudioPermission,
+                        accessibilityLabel = "Grant microphone permission for speech input",
+                    )
                 }
             }
         }
 
-        StatusCard(title = "LLM and Voice Providers") {
-            Text(
-                text = "Gemini Flash-Lite: ${modelConfig.flashLite}",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                text = "Gemini Flash: ${modelConfig.flash}",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                text = if (storedSettings.hasGeminiKey) {
-                    "Gemini key: Configured (AES-256-GCM encrypted)"
-                } else {
-                    "Gemini key: Not set — add in Settings"
-                },
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                text = if (storedSettings.hasWisprKey) {
-                    "Wispr Flow key: Configured (AES-256-GCM encrypted)"
-                } else {
-                    "Wispr Flow key: Not set (optional)"
-                },
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-
-        StatusCard(title = "Trust and Policy Guardrails") {
-            Text(
-                text = "Per-task spend cap: ₹${formatRupeesDisplay(defaultPolicy.perTaskCapPaise)}",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                text = "Daily spend cap: ₹${formatRupeesDisplay(defaultPolicy.perDayCapPaise)}",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                text = "Per-merchant daily cap: ₹${formatRupeesDisplay(defaultPolicy.perMerchantCapPaise)}",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                text = "High-risk T3 cooling pause: 5 seconds with second confirmation",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                text = "T4 actions (UPI PIN, passwords, loans, mobile/email changes): Always refused",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-
-        StatusCard(title = "Encrypted Audit Log") {
-            Text(
-                text = auditStatusText,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.semantics {
-                    liveRegion = LiveRegionMode.Polite
-                },
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            OutlinedButton(
-                onClick = {
-                    scope.launch { refreshAuditStatus() }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = AccessibleTouchTargetMin)
-                    .semantics {
-                        contentDescription = "Re-verify encrypted audit log hash chain"
+        EnterItem(index = 2) {
+            DetailSection("LLM and voice providers") {
+                LabeledCode("Gemini Flash-Lite", modelConfig.flashLite)
+                LabeledCode("Gemini Flash", modelConfig.flash)
+                BodyLine(
+                    if (storedSettings.hasGeminiKey) {
+                        "Gemini key: configured (AES-256-GCM encrypted)"
+                    } else {
+                        "Gemini key: not set. Add it in Settings."
                     },
-            ) {
-                Text("Verify audit log")
+                )
+                BodyLine(
+                    if (storedSettings.hasWisprKey) {
+                        "Wispr Flow key: configured (AES-256-GCM encrypted)"
+                    } else {
+                        "Wispr Flow key: not set (optional)"
+                    },
+                )
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        EnterItem(index = 3) {
+            DetailSection("Trust and policy guardrails") {
+                BodyLine("Per-task spend cap: ₹${formatRupeesDisplay(defaultPolicy.perTaskCapPaise)}")
+                BodyLine("Daily spend cap: ₹${formatRupeesDisplay(defaultPolicy.perDayCapPaise)}")
+                BodyLine("Per-merchant daily cap: ₹${formatRupeesDisplay(defaultPolicy.perMerchantCapPaise)}")
+                BodyLine("High-risk T3 cooling pause: 5 seconds with second confirmation")
+                BodyLine("T4 actions (UPI PIN, passwords, loans, mobile/email changes): always refused")
+            }
+        }
+
+        EnterItem(index = 4) {
+            DetailSection("Encrypted audit log") {
+                Text(
+                    text = when (val state = audit) {
+                        AuditState.Checking -> "Checking audit log..."
+                        is AuditState.Valid -> "Hash chain valid (${state.entries} entries)"
+                        is AuditState.Invalid -> "Verification warning: ${state.reason}"
+                    },
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (audit is AuditState.Invalid) Glimpse.colors.error else Glimpse.colors.onBackground,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                SecondaryButton(
+                    text = "Verify audit log",
+                    onClick = { scope.launch { refreshAuditStatus() } },
+                    accessibilityLabel = "Re-verify encrypted audit log hash chain",
+                )
+            }
+        }
+
+        EnterItem(index = 5) {
+            DetailSection("About Glimpse") {
+                BodyLine(
+                    "Glimpse is a voice-first Android assistant for blind and low-vision users. Sprint 1B adds the verified AccessibilityService, volume-down push-to-talk, TalkBack-safe audio output, and Screen Sight.",
+                )
+                Text(
+                    text = "Version: 0.2.0 (Sprint 1B: Accessibility & Screen Sight)",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Glimpse.colors.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Two columns when each tile gets at least 160 dp at the current font scale, otherwise
+ * one, so tiles never squeeze their text at 200%. Tiles in a row share a height.
+ */
+@Composable
+private fun DashboardGrid(tiles: List<@Composable () -> Unit>) {
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val spacing = Glimpse.spacing.m
+        val columns = if ((maxWidth - spacing) / 2 >= 160.dp * fontScale) 2 else 1
+        Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
+            tiles.chunked(columns).forEach { row ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(spacing),
+                ) {
+                    row.forEach { tile ->
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                        ) { tile() }
+                    }
+                    repeat(columns - row.size) { Column(Modifier.weight(1f)) { } }
+                }
+            }
+        }
+    }
+}
+
+/** One dashboard tile, merged into a single TalkBack stop. */
+@Composable
+private fun StatusTile(label: String, content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .fillMaxHeight()
+            .semantics(mergeDescendants = true) { },
+        shape = MaterialTheme.shapes.large,
+        color = Glimpse.colors.surface,
+        contentColor = Glimpse.colors.onBackground,
+        border = BorderStroke(1.dp, Glimpse.colors.outline),
+    ) {
+        Column(
+            modifier = Modifier.padding(Glimpse.spacing.l),
+            verticalArrangement = Arrangement.spacedBy(Glimpse.spacing.s),
+        ) {
+            Text(text = label, style = MaterialTheme.typography.labelLarge, color = Glimpse.colors.onSurfaceVariant)
+            content()
+        }
+    }
+}
+
+/** A count in dot numerals; it re-reveals and cross-fades when the value changes. */
+@Composable
+private fun CountNumeral(value: Int, description: String) {
+    val reduced = Glimpse.reducedMotion
+    AnimatedContent(
+        targetState = value,
+        transitionSpec = {
+            fadeIn(glimpseTween(GlimpseMotion.ShortMs, reduced)) togetherWith
+                fadeOut(glimpseTween(GlimpseMotion.MicroMs, reduced))
+        },
+        label = "count",
+    ) { count ->
+        DotMatrixText(
+            text = count.toString(),
+            style = Glimpse.dotType.numeral,
+            color = Glimpse.colors.primary,
+            isHeading = false,
+            reveal = true,
+            contentDescription = description,
+        )
     }
 }
 
 @Composable
-private fun StatusCard(
-    title: String,
-    content: @Composable () -> Unit,
-) {
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-        ),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.semantics { heading() },
-            )
-            content()
-        }
+private fun DetailSection(title: String, content: @Composable ColumnScope.() -> Unit) {
+    GlimpseCard {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.semantics { heading() },
+        )
+        content()
+    }
+}
+
+@Composable
+private fun BodyLine(text: String) {
+    Text(text = text, style = MaterialTheme.typography.bodyLarge)
+}
+
+/** A label with a code value in JetBrains Mono, read as one item. */
+@Composable
+private fun LabeledCode(label: String, code: String) {
+    Column(Modifier.semantics(mergeDescendants = true) { }) {
+        Text(text = label, style = MaterialTheme.typography.labelLarge, color = Glimpse.colors.onSurfaceVariant)
+        Text(text = code, style = Glimpse.monoType.medium, color = Glimpse.colors.onBackground)
     }
 }
 
