@@ -4,7 +4,7 @@ import sys
 from decimal import InvalidOperation
 from pathlib import Path
 
-from . import agent, cost, data, dictation, vision
+from . import agent, cost, data, dictation, speech_profile, vision
 
 
 def main(argv=None):
@@ -46,6 +46,8 @@ def main(argv=None):
                 report, failed = agent.score(cases, predictions)
             elif kind == "vision":
                 report, failed = vision.score(cases, predictions, args.threshold)
+            elif kind == "speech-profile":
+                report, failed = speech_profile.score(cases, predictions)
             else:
                 if args.usd_per_minute is not None and not 0 <= args.usd_per_minute < float("inf"):
                     raise ValueError("expected finite nonnegative price")
