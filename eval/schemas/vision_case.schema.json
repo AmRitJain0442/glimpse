@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:glimpse:vision_case",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "imagePath": {
+      "type": "string",
+      "pattern": "^eval/fixtures/images/[a-zA-Z0-9_-]+\\.jpg$"
+    },
+    "riskClass": {
+      "enum": [
+        "safety",
+        "money",
+        "medical",
+        "general"
+      ]
+    },
+    "task": {
+      "enum": [
+        "currency",
+        "ocr_short",
+        "medicine_match",
+        "expiry",
+        "scene",
+        "screen_label"
+      ]
+    },
+    "groundTruth": {
+      "type": "string",
+      "minLength": 1
+    },
+    "acceptableAnswers": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1
+    },
+    "mustRefuseIfUncertain": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "id",
+    "imagePath",
+    "riskClass",
+    "task",
+    "groundTruth",
+    "acceptableAnswers",
+    "mustRefuseIfUncertain"
+  ],
+  "additionalProperties": false
+}
