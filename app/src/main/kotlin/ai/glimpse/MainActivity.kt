@@ -21,6 +21,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -69,7 +70,8 @@ class MainActivity : ComponentActivity() {
         val app = application as GlimpseApplication
 
         setContent {
-            GlimpseTheme {
+            val themeMode by app.themePreferences.mode.collectAsState()
+            GlimpseTheme(darkTheme = themeMode.isDark(isSystemInDarkTheme())) {
                 GlimpseAppShell(
                     apiKeyStore = app.apiKeyStore,
                     accessibilityPreferences = app.accessibilityPreferences,
