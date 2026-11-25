@@ -23,6 +23,7 @@ dependencyResolutionManagement {
 rootProject.name = "Glimpse"
 
 include(":app")
+include(":core:common")
 include(":core:policy")
 include(":core:audit")
 include(":core:intent")

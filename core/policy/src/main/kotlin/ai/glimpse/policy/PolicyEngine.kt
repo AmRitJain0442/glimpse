@@ -1,5 +1,7 @@
 package ai.glimpse.policy
 
+import ai.glimpse.common.IndianCurrencyFormatter
+
 /**
  * Deterministic policy engine that evaluates a [TaskSpec] against a [PolicyContext]
  * and returns a [PolicyDecision].
@@ -212,47 +214,14 @@ class PolicyEngine {
 
         /**
          * Format paise value as Indian-grouped rupee string.
-         * Indian grouping: last 3 digits, then groups of 2.
-         * Examples: 100000 paise → "1,000" (₹1,000), 10000000 paise → "1,00,000" (₹1,00,000)
          */
-        internal fun formatIndianRupees(paiseValue: Long): String {
-            if (paiseValue < 0) {
-                val absValue = if (paiseValue == Long.MIN_VALUE) Long.MAX_VALUE else -paiseValue
-                return "-${formatIndianRupees(absValue)}"
-            }
-            val rupees = paiseValue / 100
-            val paise = paiseValue % 100
-
-            val rupeesStr = formatIndianGrouping(rupees)
-
-            return if (paise > 0) {
-                "$rupeesStr.${paise.toString().padStart(2, '0')}"
-            } else {
-                rupeesStr
-            }
-        }
+        internal fun formatIndianRupees(paiseValue: Long): String =
+            IndianCurrencyFormatter.formatPaiseAsRupees(paiseValue)
 
         /**
          * Apply Indian digit grouping to a whole number.
-         * Last 3 digits form the first group, then groups of 2 from the left.
-         * 1000 → "1,000", 100000 → "1,00,000", 10000000 → "1,00,00,000"
          */
-        internal fun formatIndianGrouping(number: Long): String {
-            if (number < 0) return "-${formatIndianGrouping(-number)}"
-            val str = number.toString()
-            if (str.length <= 3) return str
-
-            val lastThree = str.takeLast(3)
-            val remaining = str.dropLast(3)
-
-            val grouped = buildString {
-                for ((i, c) in remaining.reversed().withIndex()) {
-                    if (i > 0 && i % 2 == 0) append(',')
-                    append(c)
-                }
-            }.reversed()
-
-            return "$grouped,$lastThree"
-        }
+        internal fun formatIndianGrouping(number: Long): String =
+            IndianCurrencyFormatter.formatIndianGrouping(number)
     }
 }

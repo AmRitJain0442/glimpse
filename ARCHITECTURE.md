@@ -20,10 +20,11 @@ Glimpse is a voice-first Android assistant for blind and low-vision users (`ai.g
 ```
 
 ### Rules
-- **Pure JVM `:core:*` modules:** `:core:policy`, `:core:audit`, `:core:intent`, and `:core:llm` contain **zero Android framework dependencies**. They compile against JVM bytecode (`jvmTarget = 17`) and run fast JUnit 5 tests without an emulator.
+- **Pure JVM `:core:*` modules:** `:core:common`, `:core:policy`, `:core:audit`, `:core:intent`, and `:core:llm` contain **zero Android framework dependencies**. They compile against JVM bytecode (`jvmTarget = 17`) and run fast JUnit 5 tests without an emulator.
 - **Dependency direction:**
-  - `:core:policy` — zero internal module dependencies. Single source of truth for `TaskSpec`, `ActionTier`, `PolicyContext`, `PolicyDecision`, `PolicyEngine`, and `ReadbackTemplate`.
-  - `:core:audit` — zero internal module dependencies. Defines `AuditEntry`, `AuditHasher`, `AuditLog`, `AuditStorage`, `FileAuditStorage`, and the `AuditCipher` interface.
+  - `:core:common` — zero dependencies. Hosts small shared utilities such as `IndianCurrencyFormatter` so `:core:audit` and `:core:policy` remain independent of each other.
+  - `:core:policy` — depends only on `:core:common`. Single source of truth for `Intent`, `TaskSpec`, `ActionTier`, `PolicyContext`, `PolicyDecision`, `PolicyReasonCode`, `PolicyEngine`, and `ReadbackTemplate`.
+  - `:core:audit` — depends only on `:core:common` (independent of `:core:policy`). Defines `AuditEntry`, `AuditHasher`, `AuditLog`, `AuditStorage`, `FileAuditStorage`, and the `AuditCipher` interface.
   - `:core:llm` — zero internal module dependencies. Defines `ModelConfig`, `LlmClient`, `LlmRequest`/`LlmResponse`/`LlmPart`, `GeminiRestClient`, and `FakeLlmClient`.
   - `:core:intent` — depends on `:core:llm` and `:core:policy`. Defines `IntentInputProvider`, `ContextRedactor`, `WisprFlowProvider`, `GeminiCleanupProvider`, `OnDeviceSpeechProvider`, `ProviderRouter`, and `TaskCompiler`.
   - `:app` — depends on all four `:core:*` modules and provides Android platform implementations:

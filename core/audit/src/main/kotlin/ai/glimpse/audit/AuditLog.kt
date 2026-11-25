@@ -1,5 +1,6 @@
 package ai.glimpse.audit
 
+import ai.glimpse.common.IndianCurrencyFormatter
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
@@ -127,7 +128,9 @@ class AuditLog(
         val amountPaise = obj?.longField("total_paise")
             ?: obj?.longField("amount_paise")
             ?: obj?.longField("cap_paise")
-        val amountSuffix = amountPaise?.let { " for ₹${formatIndianRupees(it)}" }.orEmpty()
+        val amountSuffix = amountPaise?.let {
+            " for ₹${IndianCurrencyFormatter.formatPaiseAsRupees(it)}"
+        }.orEmpty()
         val merchantSuffix = merchant?.let { " on $it" }.orEmpty()
 
         return when (entry.kind) {
@@ -165,31 +168,4 @@ class AuditLog(
 
     private fun JsonObject.longField(key: String): Long? =
         (this[key] as? JsonPrimitive)?.longOrNull
-
-    private fun formatIndianRupees(paiseValue: Long): String {
-        val absValue = if (paiseValue < 0) -paiseValue else paiseValue
-        val rupees = absValue / 100
-        val paise = absValue % 100
-        val rupeesStr = formatIndianGrouping(rupees)
-        val prefix = if (paiseValue < 0) "-" else ""
-        return if (paise > 0) {
-            "$prefix$rupeesStr.${paise.toString().padStart(2, '0')}"
-        } else {
-            "$prefix$rupeesStr"
-        }
-    }
-
-    private fun formatIndianGrouping(number: Long): String {
-        val str = number.toString()
-        if (str.length <= 3) return str
-        val lastThree = str.takeLast(3)
-        val remaining = str.dropLast(3)
-        val grouped = buildString {
-            for ((i, c) in remaining.reversed().withIndex()) {
-                if (i > 0 && i % 2 == 0) append(',')
-                append(c)
-            }
-        }.reversed()
-        return "$grouped,$lastThree"
-    }
 }

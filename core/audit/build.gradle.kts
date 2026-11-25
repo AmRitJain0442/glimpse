@@ -21,6 +21,7 @@ tasks.withType<Test> {
 }
 
 dependencies {
+    implementation(project(":core:common"))
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.core)
 
