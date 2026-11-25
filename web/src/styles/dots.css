@@ -1,0 +1,114 @@
+/* Glimpse Dot 5x7 display type, rendered as inline SVG by build/html.ts.
+   The dot pitch shrinks so the longest word always fits its container: no
+   horizontal scroll at 320 px or 400% zoom, and words never split. */
+
+.dot-reveal {
+  container-type: inline-size;
+}
+
+.dot-text {
+  /* --pitch-max is set per heading level; --max is the widest word in dots. */
+  --pitch: min(var(--pitch-max, 0.5rem), 100cqi / var(--max));
+  display: flex;
+  flex-direction: column;
+  row-gap: calc(var(--pitch) * 3);
+}
+
+.dot-line {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: calc(var(--pitch) * var(--ws));
+  row-gap: calc(var(--pitch) * 3);
+}
+
+.dot-word {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--pitch) * var(--ls));
+  white-space: nowrap;
+}
+
+.dot-svg {
+  width: calc(var(--w) * var(--pitch));
+  height: calc(var(--rows) * var(--pitch));
+  overflow: visible;
+}
+
+/* Characters the dot font lacks fall back to the body font at cap height. */
+.dot-fallback {
+  font-size: calc(var(--rows) * var(--pitch) * 1.35);
+  font-weight: 800;
+  line-height: 1;
+}
+
+/* Small dot grids: the mark and icons. */
+.g-mark,
+.g-icon {
+  width: calc(var(--w) * var(--px, 0.375rem));
+  height: calc(var(--h) * var(--px, 0.375rem));
+  flex: none;
+}
+
+/* Dots are round-capped strokes (see DOT_STROKE in src/dotmatrix.ts). */
+.dot-on {
+  stroke: currentColor;
+}
+
+.dot-accent {
+  stroke: var(--color-primary);
+}
+
+.dot-off {
+  stroke: var(--color-dot-off);
+}
+
+/* Reveal: with JS and motion on, dots wait unlit until the heading scrolls
+   into view, then columns light left to right inside 400 ms. */
+.js:not([data-motion='off']) .dot-reveal:not(.is-lit) .dot-svg path {
+  stroke: var(--color-dot-off);
+}
+
+.js:not([data-motion='off']) .dot-reveal.is-lit .dot-svg path {
+  animation: dot-light var(--dot) linear backwards;
+  animation-delay: calc(var(--c) * var(--step));
+}
+
+@keyframes dot-light {
+  from {
+    stroke: var(--color-dot-off);
+  }
+  to {
+    stroke: currentColor;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .js .dot-reveal .dot-svg path {
+    stroke: currentColor !important;
+    animation: none !important;
+  }
+}
+
+@media (forced-colors: active) {
+  .dot-svg,
+  .dot-on {
+    stroke: CanvasText;
+  }
+  .dot-accent {
+    stroke: Highlight;
+  }
+  .dot-off {
+    stroke: GrayText;
+  }
+  .js .dot-reveal .dot-svg path {
+    stroke: CanvasText !important;
+    animation: none !important;
+  }
+}
+
+@media print {
+  .dot-reveal .dot-svg path {
+    stroke: #000 !important;
+    animation: none !important;
+  }
+}
