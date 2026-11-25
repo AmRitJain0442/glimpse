@@ -48,29 +48,38 @@ object ReadbackTemplate {
     }
 
     private fun renderEnglish(data: ReadbackData): String = buildString {
-        append("Ready to order from ${data.merchant}: ")
+        append("Ready to order from ${data.merchant}")
 
         // Items
-        append(data.items.joinToString("; ") { item ->
-            buildString {
-                append(item.name)
-                if (item.unitDescription != null) {
-                    append(" ${item.unitDescription}")
+        if (data.items.isNotEmpty()) {
+            append(": ")
+            append(data.items.joinToString("; ") { item ->
+                buildString {
+                    append(item.name)
+                    append(", ${spokenNumber(item.qty, Language.ENGLISH)}")
+                    if (!item.unitDescription.isNullOrBlank()) {
+                        append(" ${item.unitDescription}")
+                    }
                 }
-                append(", ${spokenNumber(item.qty, Language.ENGLISH)}")
-            }
-        })
+            })
+        }
         append(". ")
 
         // Subtotal and fees
-        if (data.itemsTotal != null) {
-            append("Items ₹${formatRupeesForSpeech(data.itemsTotal)}")
+        val feeParts = buildList {
+            if (data.itemsTotal != null) {
+                add("Items ₹${formatRupeesForSpeech(data.itemsTotal)}")
+            }
             if (data.handlingFee != null && data.handlingFee > Paise.ZERO) {
-                append(", handling ₹${formatRupeesForSpeech(data.handlingFee)}")
+                add("handling ₹${formatRupeesForSpeech(data.handlingFee)}")
             }
             if (data.deliveryFee != null && data.deliveryFee > Paise.ZERO) {
-                append(", delivery ₹${formatRupeesForSpeech(data.deliveryFee)}")
+                add("delivery ₹${formatRupeesForSpeech(data.deliveryFee)}")
             }
+        }
+        if (feeParts.isNotEmpty()) {
+            val joined = feeParts.joinToString(", ")
+            append(joined.replaceFirstChar { it.uppercaseChar() })
             append(". ")
         }
 
@@ -83,42 +92,51 @@ object ReadbackTemplate {
         append("Total ₹${formatRupeesForSpeech(data.total)}")
 
         // Address
-        if (data.address != null) {
+        if (!data.address.isNullOrBlank()) {
             append(", to ${data.address}")
         }
 
         // ETA
         if (data.etaMinutes != null) {
-            append(", arriving in ${data.etaMinutes} minutes")
+            val unit = if (data.etaMinutes == 1) "minute" else "minutes"
+            append(", arriving in ${data.etaMinutes} $unit")
         }
 
         append(". Say confirm order.")
     }
 
     private fun renderHindi(data: ReadbackData): String = buildString {
-        append("${data.merchant} से ऑर्डर करने के लिए तैयार: ")
+        append("${data.merchant} से ऑर्डर करने के लिए तैयार")
 
         // Items
-        append(data.items.joinToString("; ") { item ->
-            buildString {
-                append(item.name)
-                if (item.unitDescription != null) {
-                    append(" ${item.unitDescription}")
+        if (data.items.isNotEmpty()) {
+            append(": ")
+            append(data.items.joinToString("; ") { item ->
+                buildString {
+                    append(item.name)
+                    append(", ${spokenNumber(item.qty, Language.HINDI)}")
+                    if (!item.unitDescription.isNullOrBlank()) {
+                        append(" ${item.unitDescription}")
+                    }
                 }
-                append(", ${spokenNumber(item.qty, Language.HINDI)}")
-            }
-        })
+            })
+        }
         append("। ")
 
         // Subtotal and fees
-        if (data.itemsTotal != null) {
-            append("सामान ₹${formatRupeesForSpeech(data.itemsTotal)}")
+        val feeParts = buildList {
+            if (data.itemsTotal != null) {
+                add("सामान ₹${formatRupeesForSpeech(data.itemsTotal)}")
+            }
             if (data.handlingFee != null && data.handlingFee > Paise.ZERO) {
-                append(", हैंडलिंग ₹${formatRupeesForSpeech(data.handlingFee)}")
+                add("हैंडलिंग ₹${formatRupeesForSpeech(data.handlingFee)}")
             }
             if (data.deliveryFee != null && data.deliveryFee > Paise.ZERO) {
-                append(", डिलीवरी ₹${formatRupeesForSpeech(data.deliveryFee)}")
+                add("डिलीवरी ₹${formatRupeesForSpeech(data.deliveryFee)}")
             }
+        }
+        if (feeParts.isNotEmpty()) {
+            append(feeParts.joinToString(", "))
             append("। ")
         }
 
@@ -131,7 +149,7 @@ object ReadbackTemplate {
         append("कुल ₹${formatRupeesForSpeech(data.total)}")
 
         // Address
-        if (data.address != null) {
+        if (!data.address.isNullOrBlank()) {
             append(", ${data.address} पर")
         }
 
@@ -153,6 +171,7 @@ object ReadbackTemplate {
     private fun spokenNumber(n: Int, language: Language): String {
         if (language == Language.HINDI) {
             return when (n) {
+                0 -> "शून्य"
                 1 -> "एक"
                 2 -> "दो"
                 3 -> "तीन"
@@ -167,6 +186,7 @@ object ReadbackTemplate {
             }
         }
         return when (n) {
+            0 -> "zero"
             1 -> "one"
             2 -> "two"
             3 -> "three"
