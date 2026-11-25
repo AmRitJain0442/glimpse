@@ -133,3 +133,16 @@ describe('HTML transforms', () => {
     expect(() => assertNoPlaceholders('<p>fine</p>')).not.toThrow();
   });
 });
+
+describe('icons', () => {
+  it('are rectangular grids of . # * only', async () => {
+    const { ICONS } = await import('../src/icons.ts');
+    for (const [name, rows] of Object.entries(ICONS)) {
+      const width = rows[0]?.length;
+      for (const row of rows) {
+        expect(row, `icon "${name}"`).toMatch(/^[.#*]+$/);
+        expect(row.length, `icon "${name}" row "${row}"`).toBe(width);
+      }
+    }
+  });
+});
