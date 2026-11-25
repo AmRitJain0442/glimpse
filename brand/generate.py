@@ -130,6 +130,21 @@ def main():
         body += dots_svg(tag, wx, wy + 7 * wp + 36, 5.5, acc)  # tagline: 131 cols * 5.5 = 720 px
         write(f"banner-{name}.svg", svg(W, H, body, bg=t["background"], title="Glimpse: say it, hear it, done"))
 
+    # 4. README section headers (transparent, dot pitch 6, ink + accent underline dot row)
+    headers = {
+        "why": "WHY GLIMPSE", "what": "WHAT IT DOES", "how": "HOW IT WORKS", "trust": "TRUST",
+        "build": "BUILD & RUN", "repo": "REPO MAP", "roadmap": "ROADMAP", "docs": "DOCS",
+    }
+    for name, t in THEMES.items():
+        acc = t["primary"] if name == "dark" else TOK["color"]["green"]
+        for key, label in headers.items():
+            rows = text_bitmap(label)
+            p = 6
+            w = len(rows[0]) * p
+            body = dots_svg(rows, 0, 0, p, t["onBackground"])
+            body += dots_svg(["#"], 0, 9 * p, p, acc)  # single accent dot under the heading
+            write(f"h-{key}-{name}.svg", svg(w, 10 * p, body, title=label.title()))
+
     print("Done.")
 
 
