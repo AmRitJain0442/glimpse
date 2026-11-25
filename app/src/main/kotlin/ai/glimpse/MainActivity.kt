@@ -8,8 +8,8 @@ import ai.glimpse.data.ApiKeyStore
 import ai.glimpse.llm.ModelConfig
 import ai.glimpse.speech.AndroidOnDeviceSpeechRecognizer
 import ai.glimpse.ui.AboutStatusScreen
-import ai.glimpse.ui.AccessibleTouchTargetMin
-import ai.glimpse.ui.GlimpseTheme
+import ai.glimpse.ui.theme.AccessibleTouchTargetMin
+import ai.glimpse.ui.theme.GlimpseTheme
 import ai.glimpse.ui.OnboardingScreen
 import ai.glimpse.ui.SettingsScreen
 import android.Manifest

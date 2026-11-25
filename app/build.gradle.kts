@@ -42,6 +42,7 @@ dependencies {
     implementation(project(":core:llm"))
     implementation(project(":core:voice"))
     implementation(project(":core:screensight"))
+    implementation(project(":core:designsystem"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

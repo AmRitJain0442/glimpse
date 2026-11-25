@@ -55,6 +55,9 @@ class BrandTokensContrastTest {
                     )
                 } + listOf(
                     Arguments.of("$name onPrimary/primary", p.onPrimary, p.primary, Contrast.AA_TEXT),
+                    // The Compose scheme reuses onPrimary as onSecondary (accent) and onError.
+                    Arguments.of("$name onPrimary/accent", p.onPrimary, p.accent, Contrast.AA_TEXT),
+                    Arguments.of("$name onPrimary/error", p.onPrimary, p.error, Contrast.AA_TEXT),
                     // The glint dot is the mark's only accent: a non-text graphic.
                     Arguments.of("$name glint/background", p.primary, p.background, Contrast.NON_TEXT),
                 )

@@ -1,5 +1,6 @@
 package ai.glimpse.ui
 
+import ai.glimpse.ui.theme.AccessibleTouchTargetMin
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer

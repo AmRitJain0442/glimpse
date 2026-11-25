@@ -1,5 +1,6 @@
 package ai.glimpse.ui
 
+import ai.glimpse.ui.theme.AccessibleTouchTargetMin
 import ai.glimpse.data.ApiKeySettings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column

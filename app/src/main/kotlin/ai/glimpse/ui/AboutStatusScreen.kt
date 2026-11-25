@@ -1,5 +1,6 @@
 package ai.glimpse.ui
 
+import ai.glimpse.ui.theme.AccessibleTouchTargetMin
 import ai.glimpse.audit.AuditLog
 import ai.glimpse.audit.AuditVerificationResult
 import ai.glimpse.data.ApiKeySettings
