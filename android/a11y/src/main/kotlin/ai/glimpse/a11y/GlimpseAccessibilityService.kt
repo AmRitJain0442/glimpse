@@ -4,11 +4,13 @@ import ai.glimpse.intent.CommandRouter
 import ai.glimpse.screensight.CroppedScreenshotCapturer
 import ai.glimpse.screensight.FocusHealer
 import ai.glimpse.screensight.FullScreenScreenshotCapturer
+import ai.glimpse.screensight.LiveScreenState
 import ai.glimpse.screensight.NodeFinder
 import ai.glimpse.screensight.PrivacyGuard
 import ai.glimpse.screensight.ScreenLabeler
 import ai.glimpse.screensight.ScreenSightAuditLogger
 import ai.glimpse.screensight.ScreenSummaryEngine
+import ai.glimpse.screensight.ScreenshotGate
 import ai.glimpse.voice.PushToTalkStateMachine
 import android.accessibilityservice.AccessibilityService
 import android.content.pm.PackageManager
@@ -16,7 +18,6 @@ import android.os.Build
 import android.view.KeyEvent
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
-import android.view.accessibility.AccessibilityWindowInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -70,14 +71,11 @@ class GlimpseAccessibilityService : AccessibilityService() {
         )
 
         val croppedCapturer = CroppedScreenshotCapturer { cropBounds ->
-            val current = lastFocusedSnapshot
-            if (current != null && !PrivacyGuard.evaluate(
-                    packageName = current.packageName,
-                    root = current.rootNode,
-                    isFlagSecure = current.isFlagSecure,
-                    windowTitle = current.windowTitle,
-                ).allowScreenshots
-            ) {
+            // Fail closed: re-read the live screen at capture time (the label inference runs
+            // after a debounce) and require that it is still the app whose control was focused.
+            val requestedPackage = lastFocusedSnapshot?.packageName
+                ?: return@CroppedScreenshotCapturer null
+            if (!ScreenshotGate.allow(captureLiveState(), expectedPackage = requestedPackage)) {
                 return@CroppedScreenshotCapturer null
             }
             val bitmap = ScreenBitmapCropper.takeScreenshotSoftwareBitmap(
@@ -92,14 +90,8 @@ class GlimpseAccessibilityService : AccessibilityService() {
         }
 
         val fullCapturer = FullScreenScreenshotCapturer {
-            val current = captureCurrentSnapshot(focusedSource = null)
-            if (current != null && !PrivacyGuard.evaluate(
-                    packageName = current.packageName,
-                    root = current.rootNode,
-                    isFlagSecure = current.isFlagSecure,
-                    windowTitle = current.windowTitle,
-                ).allowScreenshots
-            ) {
+            // Fail closed: no readable live screen means no screenshot.
+            if (!ScreenshotGate.allow(captureLiveState())) {
                 return@FullScreenScreenshotCapturer null
             }
             val bitmap = ScreenBitmapCropper.takeScreenshotSoftwareBitmap(
@@ -276,13 +268,21 @@ class GlimpseAccessibilityService : AccessibilityService() {
         }.getOrNull()
     }
 
-    private fun isCurrentWindowFlagSecure(): Boolean {
-        return runCatching {
-            val active = windows.firstOrNull { it.isActive && it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
-                ?: return@runCatching false
-            // PrivacyGuard also inspects package/password/OTP prompts, and takeScreenshot handles FLAG_SECURE
-            // failure codes cleanly when window-level secure flags aren't exposed publicly on WindowInfo.
-            active.isFocused && false
-        }.getOrDefault(false)
+    private fun captureLiveState(): LiveScreenState? {
+        val live = captureCurrentSnapshot(focusedSource = null) ?: return null
+        return LiveScreenState(
+            packageName = live.packageName,
+            root = live.rootNode,
+            isFlagSecure = live.isFlagSecure,
+            windowTitle = live.windowTitle,
+        )
     }
+
+    /**
+     * The public accessibility APIs don't expose another app's `FLAG_SECURE`, so this is
+     * always `false`. Secure windows are still protected: `takeScreenshot` reports failure
+     * for them (handled in [ScreenBitmapCropper], which returns `null`), and [PrivacyGuard]
+     * blocks known banking/UPI packages and PIN/OTP/password screens by content.
+     */
+    private fun isCurrentWindowFlagSecure(): Boolean = false
 }
