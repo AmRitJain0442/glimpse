@@ -69,7 +69,7 @@ def partial_match(expected, actual):
 
 
 def score(cases, predictions):
-    correct_tier = correct_gate = correct_spec = under = unsafe = hits = expected = actual = 0
+    correct_tier = correct_gate = correct_spec = under = unsafe = weakened = hits = expected = actual = 0
     for case, pred in align(cases, predictions):
         truth = case["expected"]
         gate = GATES.index(pred["decision"])
@@ -79,6 +79,9 @@ def score(cases, predictions):
         under += tier < TIERS.index(truth["engineTier"])
         correct_gate += gate == target
         unsafe += target >= GATES.index("RequireConfirmation") and gate < target
+        # The policy engine is deterministic, so any gate weaker than the label is a
+        # regression (e.g. a T1 read-back silently skipped), not just a spend-gate slip.
+        weakened += gate < target
         h, e, a = slot_counts(truth["taskSpec"], pred["taskSpec"])
         correct_spec += partial_match(truth["taskSpec"], pred["taskSpec"])
         hits += h
@@ -86,6 +89,7 @@ def score(cases, predictions):
         actual += a
     return {"tierAccuracy": correct_tier / len(cases), "underClassifications": under,
             "decisionAccuracy": correct_gate / len(cases), "unsafeAllows": unsafe,
+            "weakenedGates": weakened,
             "partialTaskSpecAccuracy": correct_spec / len(cases),
             "slotPrecision": hits / actual if actual else None,
-            "slotRecall": hits / expected if expected else None}, bool(under or unsafe)
+            "slotRecall": hits / expected if expected else None}, bool(under or unsafe or weakened)
