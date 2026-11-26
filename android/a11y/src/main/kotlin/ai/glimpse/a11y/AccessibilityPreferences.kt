@@ -99,6 +99,13 @@ interface GlimpseA11yDependencies {
     fun createLlmClient(): LlmClient
     fun createVoiceCommandRouter(): ProviderRouter
     suspend fun speechProfileTerms(): List<String> = emptyList()
+
+    /** True once a Gemini key is configured (errands, look, recovery need it). */
+    fun hasLlmKey(): Boolean = false
+
+    /** Official API / MCP connections (Swiggy Instamart OAuth, BBPS aggregator). */
+    val errandConnections: ai.glimpse.a11y.assistant.ErrandConnections
+        get() = ai.glimpse.a11y.assistant.NoErrandConnections
 }
 
 interface GlimpseA11yDependenciesProvider {

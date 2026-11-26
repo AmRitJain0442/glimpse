@@ -106,7 +106,10 @@ class GlimpseServiceControllerTest {
         transcript: String = "what's on this screen",
         allowMic: Boolean = true,
         llmSummary: String = "Zepto cart with milk, total ₹54. Tap Checkout.",
+        laterTranscripts: List<String> = emptyList(),
+        assistantHandler: (suspend (AssistantInvocation) -> Unit)? = null,
     ): Triple<GlimpseServiceController, FakeTts, FakeVolume> {
+        val transcripts = ArrayDeque(listOf(transcript) + laterTranscripts)
         val audioCapture = FakeAudioCapture(allowStart = allowMic)
         val tts = FakeTts()
         val earcons = FakeEarconPlayer()
@@ -123,7 +126,7 @@ class GlimpseServiceControllerTest {
             override val id = IntentProviderId.ON_DEVICE
             override suspend fun transcribe(audio: AudioSource, ctx: IntentContext): IntentResult {
                 return IntentResult(
-                    cleanText = transcript,
+                    cleanText = if (transcripts.size > 1) transcripts.removeFirst() else transcripts.first(),
                     provider = IntentProviderId.ON_DEVICE,
                     latencyMs = 25L,
                     isOffline = true,
@@ -171,8 +174,75 @@ class GlimpseServiceControllerTest {
             auditLogger = auditLogger,
             providerRouterFactory = { router },
             snapshotProvider = { snapshot },
+            assistantHandler = assistantHandler,
         )
         return Triple(controller, tts, volume)
+    }
+
+    private fun TestScope.holdAndSpeak(controller: GlimpseServiceController, atMs: Long) {
+        controller.onVolumeDownEvent(isDown = true, isUp = false, repeatCount = 0, eventTimeMs = atMs)
+        advanceTimeBy(450L)
+        controller.onVolumeDownEvent(isDown = false, isUp = true, repeatCount = 0, eventTimeMs = atMs + 450L)
+        advanceTimeBy(50L)
+    }
+
+    @Test
+    fun `non-reflex speech goes to the assistant instead of coming soon`() = runTest {
+        val received = mutableListOf<AssistantInvocation>()
+        val (controller, tts, _) = buildController(this, transcript = "order my usual milk", assistantHandler = { received += it })
+        holdAndSpeak(controller, 2_000L)
+        advanceUntilIdle()
+        assertEquals(listOf("order my usual milk"), received.map { it.utterance })
+        assertEquals("com.zeptoconsumerapp", received.single().snapshot?.packageName)
+        assertFalse(tts.spoken.contains("That's coming soon."))
+    }
+
+    @Test
+    fun `the next utterance answers a pending question instead of starting a new command`() = runTest {
+        var answer: String? = "unset"
+        lateinit var controllerRef: GlimpseServiceController
+        val (controller, tts, _) = buildController(
+            this,
+            transcript = "order my usual milk",
+            laterTranscripts = listOf("confirm order"),
+            assistantHandler = { answer = controllerRef.awaitReply("Total ₹221. Say confirm order.", 30_000) },
+        )
+        controllerRef = controller
+        holdAndSpeak(controller, 1_000L)
+        advanceTimeBy(100L)
+        assertTrue(controller.isAwaitingReply)
+        assertTrue(tts.spoken.contains("Total ₹221. Say confirm order."))
+        holdAndSpeak(controller, 5_000L)
+        advanceUntilIdle()
+        assertEquals("confirm order", answer)
+        assertFalse(controller.isAwaitingReply)
+    }
+
+    @Test
+    fun `triple press hush cancels a pending question and clears PIN silence`() = runTest {
+        var answer: String? = "unset"
+        lateinit var controllerRef: GlimpseServiceController
+        val (controller, _, _) = buildController(
+            this,
+            transcript = "order my usual milk",
+            assistantHandler = {
+                controllerRef.setPinSilence(true)
+                controllerRef.setPinSilence(false)
+                answer = controllerRef.awaitReply("Say confirm order.", 30_000)
+            },
+        )
+        controllerRef = controller
+        holdAndSpeak(controller, 1_000L)
+        advanceTimeBy(100L)
+        assertTrue(controller.isAwaitingReply)
+        controller.onVolumeDownEvent(true, false, 0, 10_000L); controller.onVolumeDownEvent(false, true, 0, 10_050L)
+        controller.onVolumeDownEvent(true, false, 0, 10_150L); controller.onVolumeDownEvent(false, true, 0, 10_200L)
+        controller.onVolumeDownEvent(true, false, 0, 10_300L)
+        controller.onVolumeDownEvent(false, true, 0, 10_400L)
+        advanceUntilIdle()
+        assertEquals("unset", answer) // the assistant job was cancelled, never answered
+        assertFalse(controller.isAwaitingReply)
+        assertFalse(controller.isPinSilence)
     }
 
     @Test

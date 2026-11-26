@@ -1,0 +1,112 @@
+package ai.glimpse.assistant
+
+import ai.glimpse.common.TextNormalizer
+import ai.glimpse.perception.PerceptionQueryKind
+import ai.glimpse.perception.PerceptionRouter
+import ai.glimpse.perception.SafetyLanguageGuard
+import ai.glimpse.perception.WatchTarget
+import ai.glimpse.perception.WatcherSet
+
+/** Requests the assistant handles deterministically, without an LLM. */
+sealed interface AssistantRequest {
+    data object WhatDidIJustDo : AssistantRequest
+    data object Undo : AssistantRequest
+    data object Resume : AssistantRequest
+    data object Sos : AssistantRequest
+    data class Help(val contactName: String?) : AssistantRequest
+    data class Look(val kind: PerceptionQueryKind, val question: String) : AssistantRequest
+    data class LiveView(val question: String?) : AssistantRequest
+    data class ArmWatcher(val target: WatchTarget) : AssistantRequest
+    data object DisarmWatchers : AssistantRequest
+    data class MarkSpot(val label: String) : AssistantRequest
+    data class GoToSpot(val label: String) : AssistantRequest
+    data class ChangeCheck(val utterance: String) : AssistantRequest
+    data class LifeLogStatement(val utterance: String) : AssistantRequest
+    data class LedgerQuery(val person: String) : AssistantRequest
+    data object LastSugar : AssistantRequest
+    data class SpendQuery(val utterance: String) : AssistantRequest
+    data object CheckPayment : AssistantRequest
+    data class WhereIsObject(val objectName: String) : AssistantRequest
+    data class Wardrobe(val query: String) : AssistantRequest
+    data object DosageQuestion : AssistantRequest
+    data object QuotaQuery : AssistantRequest
+    data object CostQuery : AssistantRequest
+
+    /** Everything else: compose or a compiled errand. */
+    data class Freeform(val utterance: String) : AssistantRequest
+}
+
+/**
+ * EN / HI / Hinglish grammar for the assistant's deterministic requests. Ordered so that
+ * safety requests (SOS, help, dosage) win over everything else.
+ */
+class AssistantGrammar(private val perception: PerceptionRouter = PerceptionRouter()) {
+
+    fun parse(utterance: String): AssistantRequest {
+        val raw = utterance.trim()
+        val t = TextNormalizer.normalize(raw)
+        fun eq(vararg p: String) = p.any { t == TextNormalizer.normalize(it) }
+        fun starts(vararg p: String) = p.any { t.startsWith(TextNormalizer.normalize(it)) }
+        fun has(vararg p: String) = p.any { (" $t ").contains(" " + TextNormalizer.normalize(it) + " ") }
+
+        if (eq("sos", "emergency", "help me now", "bachao", "बचाओ", "send sos")) return AssistantRequest.Sos
+        if (SafetyLanguageGuard.isDosageQuestion(raw)) return AssistantRequest.DosageQuestion
+
+        if (eq("help", "call for help", "get help", "i need help", "madad", "madad chahiye", "मदद", "human", "call someone")) return AssistantRequest.Help(null)
+        Regex("""^(?:call|video call|ask)\s+([\p{L}]+(?:\s+(?:bhaiya|didi|ji))?)\s+(?:for help|to help)""").find(t)?.let { return AssistantRequest.Help(it.groupValues[1]) }
+
+        if (eq("what did i just do", "what did i do", "maine kya kiya", "मैंने क्या किया", "what happened")) return AssistantRequest.WhatDidIJustDo
+        if (eq("undo", "undo that", "wapas karo", "वापस करो", "undo it")) return AssistantRequest.Undo
+        if (eq("resume", "continue", "try again", "phir se try karo")) return AssistantRequest.Resume
+
+        if (eq("check this payment", "is this payee right", "check the payee", "verify payment", "payment check karo", "kya ye sahi hai")) return AssistantRequest.CheckPayment
+
+        if (eq("live", "live view", "start live", "live dekho")) return AssistantRequest.LiveView(null)
+
+        WatcherSet.parseRequest(raw)?.takeIf { starts("tell me when", "buzz when", "watch for", "batana jab") || has("wali bus", "aaye to batana") }
+            ?.let { return AssistantRequest.ArmWatcher(it) }
+        if (eq("stop watching", "cancel watch", "watch band karo")) return AssistantRequest.DisarmWatchers
+
+        Regex("""^(?:mark this spot as|mark this as|remember this spot as|save this place as)\s+(.+)$""").find(t)?.let { return AssistantRequest.MarkSpot(it.groupValues[1]) }
+        Regex("""^(?:take me (?:back )?to|guide me to|where is my)\s+(.+?)(?:\s+spot)?$""").find(t)?.let { m ->
+            if (!looksLikeObject(m.groupValues[1])) return AssistantRequest.GoToSpot(m.groupValues[1])
+        }
+
+        if (Regex("""(gave|paid|diye|दिए)\D*\d+\D+(for|ke liye|के लिए)\D*\d+""").containsMatchIn(TextNormalizer.asciiDigits(t)) &&
+            has("did i get", "change", "back", "wapas", "mile", "kitna")) return AssistantRequest.ChangeCheck(raw)
+        if (Regex("""^i gave \d+ for \d+""").containsMatchIn(TextNormalizer.asciiDigits(t))) return AssistantRequest.ChangeCheck(raw)
+
+        Regex("""^how much did i (?:give|pay|lend)\s+([\p{L}]+)""").find(t)?.let { return AssistantRequest.LedgerQuery(it.groupValues[1]) }
+        Regex("""^([\p{L}]+)\s+ko\s+kitne\s+(?:paise\s+)?diye""").find(t)?.let { return AssistantRequest.LedgerQuery(it.groupValues[1]) }
+        if (eq("what was my last sugar", "last sugar reading", "sugar kitni thi")) return AssistantRequest.LastSugar
+        if (Regex("""^(sugar|glucose|bp|blood pressure|weight|wazan|took|gave|got|received|lent|शुगर|बीपी)\b""").containsMatchIn(t) ||
+            Regex("""^[\p{L}]+\s+(ko\s+\d+|se\s+\d+)""").containsMatchIn(TextNormalizer.asciiDigits(t))) return AssistantRequest.LifeLogStatement(raw)
+
+        if (Regex("""(spend|spent|kharcha|kharch)""").containsMatchIn(t) && Regex("""(month|week|mahine|इस महीने)""").containsMatchIn(t)) return AssistantRequest.SpendQuery(raw)
+
+        Regex("""^(?:where are|where is|where did i (?:leave|put))\s+my\s+(.+)$""").find(t)?.let { m ->
+            if (looksLikeObject(m.groupValues[1])) return AssistantRequest.WhereIsObject(m.groupValues[1])
+        }
+        if (starts("what goes with", "what matches", "kya match karega")) return AssistantRequest.Wardrobe(raw)
+
+        if (eq("how many errands left", "how many tasks left", "kitne errands bache")) return AssistantRequest.QuotaQuery
+        if (eq("how much have you cost", "what's my usage", "usage")) return AssistantRequest.CostQuery
+
+        if (isLookRequest(t)) return AssistantRequest.Look(perception.classify(raw), raw)
+
+        return AssistantRequest.Freeform(raw)
+    }
+
+    private fun isLookRequest(t: String): Boolean {
+        val starts = listOf(
+            "look", "what's in front", "whats in front", "what is in front", "what am i holding", "what is this", "what's this", "whats this",
+            "read this", "read the", "is the", "is this", "which note", "count", "kya hai ye", "ye kya hai", "ye kaunsa", "dekho", "padho", "देखो", "पढ़ो",
+            "ये क्या है", "what colour", "what color",
+        )
+        return starts.any { t.startsWith(it) }
+    }
+
+    private fun looksLikeObject(s: String): Boolean = TextNormalizer.tokens(s).any {
+        it in setOf("keys", "key", "wallet", "phone", "glasses", "specs", "spectacles", "remote", "purse", "bag", "chashma", "charger", "cane", "stick")
+    }
+}

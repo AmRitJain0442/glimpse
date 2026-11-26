@@ -93,6 +93,8 @@ class GlimpseApplication : Application(), GlimpseA11yDependenciesProvider {
         override suspend fun speechProfileTerms(): List<String> =
             loadSpeechProfile().biasingTerms()
 
+        override fun hasLlmKey(): Boolean = currentSettings.hasGeminiKey
+
         override fun createLlmClient(): LlmClient = GeminiRestClient(
             apiKeyProvider = { currentSettings.geminiApiKey },
             modelConfig = modelConfig,

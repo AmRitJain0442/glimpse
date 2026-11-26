@@ -1,4 +1,8 @@
-# Glimpse Architecture (Sprint 1A Foundations & Sprint 1B Screen Sight)
+# Glimpse Architecture
+
+> **Sprint 2+ (Do, See, Trust, and the assistant)** is described in [§4](#4-sprint-2-do-see-trust-and-the-assistant) below. Sections 1–3 describe the Sprint 1 foundations, which are unchanged. Feature-by-feature status is in [docs/FEATURES.md](docs/FEATURES.md).
+
+## Sprint 1A Foundations & Sprint 1B Screen Sight
 
 Glimpse is a voice-first Android assistant for blind and low-vision users (`ai.glimpse`, `minSdk 30`, `compileSdk`/`targetSdk 36`). Sprint 1A established the pure-Kotlin core engines (`policy`, `audit`, `intent`, `llm`, `common`) and encrypted storage. Sprint 1B adds pure-Kotlin voice & Screen Sight engines (`:core:voice`, `:core:screensight`), the Android verified accessibility service module (`:android:a11y`), and onboarding/PTT escape-hatch UI in `:app`.
 
@@ -99,3 +103,77 @@ AccessibilityEvent (TYPE_VIEW_ACCESSIBILITY_FOCUSED / TYPE_WINDOW_STATE_CHANGED)
 - **General agentic TaskCompiler execution from PTT:** Non-reflex utterances routed through `CommandRouter` currently reply `"That's coming soon."`; connecting `TaskCompiler` -> `PolicyEngine` -> MCP / on-phone skill packs (Swiggy/Zepto/BBPS, M1/M2/M4/M5/M6) is scheduled for Sprint 2+.
 - **Headset / BLE clicker triggers & SOS SMS:** PRD §5.1 headset button and held triple-press SOS location clip are deferred to future sprints.
 - **Crowd label sharing:** `LabelCache` is strictly local on-device (`FileLabelCache`); opt-in anonymized crowd sharing is Phase 1.1.
+
+---
+
+## 4. Sprint 2+: Do, See, Trust, and the assistant
+
+Seven new pure-JVM modules (no Android dependencies, JUnit 5) and an Android integration layer in `:android:a11y`.
+
+```text
+                         :app ── SafetySettings (trusted contacts, medicines, switches)
+                           │
+                     :android:a11y ── controller (reply routing, PIN silence, SOS) · AccessibilityUiDriver
+                           │          LookActivity (Camera2) · LookPipeline · AndroidAssistantPorts · AssistantFactory
+                           ▼
+                    :core:assistant ── AssistantGrammar · GlimpseAssistant · AssistantPorts
+         ┌──────────┬──────┴─────┬────────────┬──────────┬────────────┐
+         ▼          ▼            ▼            ▼          ▼            ▼
+   :core:agent  :core:money  :core:compose  :core:perception  :core:assist  :core:metering
+   (Do, Trust)  (UPI, notes, (compose-      (See: router,     (SOS, help,   (entitlements,
+                 change,      anywhere)      confidence,       life-log,     cost meter,
+                 statements)                 readers, Live)    companions)   WITC)
+         │          │            │                │                │
+         └──────────┴────────────┴── :core:policy · :core:audit · :core:screensight · :core:llm · :core:common
+```
+
+| Module | Depends on | Owns |
+|---|---|---|
+| `:core:agent` | policy, audit, screensight, llm, common | `ActionRouter`, `ToolAllowlist`, `McpClient`, `McpOrderExecutor`, skill packs + `SkillPackRunner` + `UiDriver`, `OnPhoneExecutor`, `CartScreenParser`, `CartChecker`, `FinePrintShield`, `ConfirmationGate`/`ConfirmationToken`, `SpendLedger`, `BbpsBillPayExecutor`, `ErrandRunner`, `UndoJournal`, `PreferenceLearner`, Phase 2 agents |
+| `:core:money` | policy, screensight, common | `UpiGuardian`, `UpiQrParser`, `PspConfirmationParser`, `CurrencyVerifier`/`CurrencyCountingSession`, `ChangeVerifier`, `StatementDigest` |
+| `:core:compose` | policy, common | `ComposeRouter`, `ComposeSession`, `DraftSummarizer`, `ContactRegisterLearner` |
+| `:core:perception` | llm, common | `PerceptionRouter` (PRD §8.2 table), `ConfidenceScorer`, `AnswerShaper` + `SafetyLanguageGuard`, `ExpiryFinder`, `MedicineMatcher`, `FramingAssistant`, `PhotoCoach`, `Watcher`, `SevenSegmentReader`, `TableNavigator`, `ImageTriage`, `ThermalGovernor`, `HazardLab`, `LiveSessionManager`, `SceneDescriber`, `RedactionPlanner`, `ColorNamer` |
+| `:core:assist` | perception, policy, common | `SosController`, `HumanFallback`, `LifeLogParser`/`LifeLog`, `SpotMemory`, `DeliveryAnnouncer`, `ConsentFaceRegistry`, `ObjectMemory`, `WardrobeMemory`, `ProximityDwellDetector`, `SlideNarrator`, `AmbientCompanion` |
+| `:core:metering` | common | `Entitlements` (safety features never gated), `CostMeter`, `WitcTracker`/`GuardrailReport` |
+| `:core:assistant` | all of the above | `AssistantGrammar`, `GlimpseAssistant`, `AssistantPorts` |
+| `:core:common` (additions) | none | `PhoneticSpeller`, `TextNormalizer`, `ClockFace`, `ConfidenceLevel` |
+
+### 4.1 Voice flow after Sprint 2
+
+```text
+PTT release ─► ProviderRouter (unchanged) ─► transcript
+   ├─ a question is pending (awaitReply)? ──► complete it with the transcript (never routed as a command)
+   ├─ CommandRouter reflex (stop/repeat/what's on screen/where is) ──► Sprint 1B behaviour; "stop" also cancels the assistant
+   └─ otherwise ──► assistantHandler ──► GlimpseAssistant.handle(utterance, heard, ScreenContext, AndroidAssistantPorts)
+Triple-press ─► hush: cancels the assistant job, any pending question, and PIN silence
+Held triple-press (≥1.5 s) ─► PttAction.TriggerSos ─► assistant "sos" (3 s spoken cancel window) ─► SosController
+```
+
+### 4.2 The errand pipeline: why the LLM can't spend money
+
+`ErrandRunner.run` is ordered so that each gate reads only deterministic or live-screen data:
+
+1. `PolicyEngine` PLAN phase (T4 refused; unknown intents refused).
+2. At most two clarifying questions (`ClarificationPlanner`, `SpecRefiner`).
+3. `ActionRouter`: official API/MCP → on-phone skill pack → (Phase 2) cloud browser → human. A user-locked provider is never silently swapped.
+4. The executor builds the cart. `ErrandExecutor` cannot pay without a token.
+5. `FinePrintShield` removes pre-ticked tips and add-ons, then the checkout is **re-read**.
+6. `CartChecker` compares the live cart with the TaskSpec. Unreadable items block the order.
+7. `PolicyEngine` PAYMENT phase with the **live** total and merchant, today's ledger and the caps.
+8. `ReadbackTemplate` (fixed wording) is read from the live checkout, with mismatches spoken first.
+9. `ConfirmationGate`: "confirm" (T2), or confirm + 5 s + "yes, proceed" (T3). Negations cancel; a bare "yes" never counts. It mints a `ConfirmationToken` bound to amount, merchant and age.
+10. Re-read. If the total or merchant changed, abort.
+11. `submitPayment(token)`: the executor re-checks the token against the live screen, presses pay, and hands off. Glimpse says who is asking for the PIN and enters PIN silence.
+12. Receipt → `SpendLedger` (persisted) → audit `RECEIPT`. If there's no receipt, the outcome is `Unconfirmed` and the spend still counts toward caps.
+
+### 4.3 Perception hard lines (enforced in code)
+
+- **Currency:** on device only. Until the note model ships, LOOK refuses rather than ask a cloud model.
+- **Absence claims, "safe to cross" and dosage advice** are stripped by `SafetyLanguageGuard` from every model answer. Dosage questions get a fixed refusal.
+- **Text answers** (expiry, medicine) are computed deterministically from a transcript. A cloud transcript alone is at most "probably".
+- **Faces** are pixelated on device (`android.media.FaceDetector`) before any upload, unless the question is about people.
+- **Thermal steps** are always announced. Hazard cues are earcons only, lab-enrolled only, and never "clear".
+
+### 4.4 Platform boundary (`AssistantPorts`)
+
+Android implements `say`, `ask` (via `controller.awaitReply`), PIN silence, UPI intents, LOOK (Camera2 → `LookPipeline`), typing and pressing send (`AccessibilityUiDriver`), links, location, and the route environment (installed apps, skill packs that support the installed version, connected APIs). Live view and watchers return an honest "not in this build yet" until their transport and models exist.

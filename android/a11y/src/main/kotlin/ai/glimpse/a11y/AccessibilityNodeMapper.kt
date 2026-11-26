@@ -89,6 +89,8 @@ object AccessibilityNodeMapper {
                 isPassword = info.isPassword,
                 isVisibleToUser = info.isVisibleToUser,
                 isEnabled = info.isEnabled,
+                isCheckable = info.isCheckable,
+                isChecked = info.isChecked,
                 packageName = info.packageName?.toString(),
                 viewIdResourceName = info.viewIdResourceName,
                 nodeIndexInParent = indexInParent,

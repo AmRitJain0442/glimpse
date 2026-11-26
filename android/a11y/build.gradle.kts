@@ -33,9 +33,12 @@ dependencies {
     implementation(project(":core:llm"))
     implementation(project(":core:voice"))
     implementation(project(":core:screensight"))
+    api(project(":core:assistant"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.okhttp)
 
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit5.api)

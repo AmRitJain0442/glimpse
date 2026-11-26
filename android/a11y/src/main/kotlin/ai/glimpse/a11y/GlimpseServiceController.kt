@@ -23,11 +23,22 @@ import ai.glimpse.voice.PttAction
 import ai.glimpse.voice.PushToTalkStateMachine
 import ai.glimpse.voice.SpeechOutput
 import ai.glimpse.voice.SpeechPriority
+import ai.glimpse.policy.SpeechReadback
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** A non-reflex utterance handed to the assistant (errands, compose, look, safety...). */
+data class AssistantInvocation(
+    val utterance: String,
+    val heard: SpeechReadback?,
+    val snapshot: CurrentScreenSnapshot?,
+    val isSensitiveScreen: Boolean,
+)
 
 data class CurrentScreenSnapshot(
     val packageName: String,
@@ -63,10 +74,52 @@ class GlimpseServiceController(
     private val snapshotProvider: () -> CurrentScreenSnapshot?,
     private val onMissingMicPermissionSpeech: String = "Microphone permission is needed for push to talk.",
     private val speechProfileTerms: suspend () -> List<String> = { emptyList() },
+    /**
+     * Handles everything that isn't a reflex. When null, Glimpse falls back to the Sprint 1B
+     * behaviour ("That's coming soon.").
+     */
+    private val assistantHandler: (suspend (AssistantInvocation) -> Unit)? = null,
 ) {
     private val stateLock = Any()
     private var timeoutJob: Job? = null
     private var activeVoiceCommandJob: Job? = null
+    private var assistantJob: Job? = null
+    private var pendingReply: CompletableDeferred<String?>? = null
+
+    /**
+     * PRD §9.3: while the user enters their UPI PIN, Glimpse says nothing and watches nothing.
+     */
+    @Volatile
+    var isPinSilence: Boolean = false
+        private set
+
+    fun setPinSilence(on: Boolean) {
+        isPinSilence = on
+        if (on) focusHealer.onFocusCleared()
+    }
+
+    /**
+     * Speak [prompt], then return the user's next push-to-talk utterance (or null on timeout
+     * or hush). The reply is never routed as a new command.
+     */
+    suspend fun awaitReply(prompt: String, timeoutMs: Long): String? {
+        if (isPinSilence) return null
+        val deferred = CompletableDeferred<String?>()
+        synchronized(stateLock) {
+            pendingReply?.complete(null)
+            pendingReply = deferred
+        }
+        speechOutput.speak(prompt, priority = SpeechPriority.ANSWER)
+        // Allow time for the prompt itself to be spoken (~2.5 words per second).
+        val speakingMs = prompt.split(' ').size * 400L
+        return try {
+            withTimeoutOrNull(timeoutMs + speakingMs) { deferred.await() }
+        } finally {
+            synchronized(stateLock) { if (pendingReply === deferred) pendingReply = null }
+        }
+    }
+
+    val isAwaitingReply: Boolean get() = synchronized(stateLock) { pendingReply?.isActive == true }
 
     @Volatile
     private var volumeUpHeld = false
@@ -133,6 +186,7 @@ class GlimpseServiceController(
     }
 
     fun onAccessibilityFocused(snapshot: CurrentScreenSnapshot) {
+        if (isPinSilence) return
         val focused = snapshot.focusedIndexedNode ?: return
         focusHealer.onAccessibilityFocusChanged(
             FocusHealInput(
@@ -160,10 +214,33 @@ class GlimpseServiceController(
         }
         activeVoiceCommandJob?.cancel()
         activeVoiceCommandJob = null
+        cancelAssistant()
         focusHealer.onFocusCleared()
         audioCapture.cancelCapture()
         speechOutput.onMicClosed()
         speechOutput.stop()
+    }
+
+    private fun cancelAssistant() {
+        synchronized(stateLock) {
+            pendingReply?.complete(null)
+            pendingReply = null
+        }
+        assistantJob?.cancel()
+        assistantJob = null
+        isPinSilence = false
+    }
+
+    private fun launchAssistant(invocation: AssistantInvocation) {
+        val handler = assistantHandler ?: return
+        assistantJob?.cancel()
+        assistantJob = scope.launch {
+            try {
+                handler(invocation)
+            } finally {
+                isPinSilence = false
+            }
+        }
     }
 
     private fun scheduleNextTimeoutLocked(baseTimeMs: Long) {
@@ -199,6 +276,12 @@ class GlimpseServiceController(
                 }
                 PttAction.HushStopEverything -> {
                     hushEverything()
+                }
+                PttAction.TriggerSos -> {
+                    if (assistantHandler != null) {
+                        val snapshot = snapshotProvider()
+                        launchAssistant(AssistantInvocation("sos", null, snapshot, isSensitiveScreen = false))
+                    }
                 }
             }
         }
@@ -269,11 +352,32 @@ class GlimpseServiceController(
             }
 
             val result = routed.result
+
+            // A question is waiting ("Say confirm order"): this utterance is its answer.
+            val waiting = synchronized(stateLock) { pendingReply?.takeIf { it.isActive } }
+            if (waiting != null) {
+                waiting.complete(result.cleanText)
+                return@launch
+            }
+
             // Preserve a direct stop/repeat command before consulting learned corrections.
             val originalCommand = result.speechReadback?.heard?.let(commandRouter::route)
             val command = when (originalCommand) {
                 VoiceCommand.Stop, VoiceCommand.Repeat, VoiceCommand.ReadSpeechProfile -> originalCommand
                 else -> commandRouter.route(result.cleanText)
+            }
+            if (command is VoiceCommand.Unsupported && assistantHandler != null) {
+                launchAssistant(AssistantInvocation(result.cleanText, result.speechReadback, snapshot, privacy.isSensitive))
+                runCatching {
+                    auditLogger.logVoiceCommand(
+                        command = "assistant",
+                        provider = result.provider.name.lowercase(),
+                        latencyMs = result.latencyMs,
+                        packageName = snapshot?.packageName,
+                        isSensitiveScreen = privacy.isSensitive,
+                    )
+                }
+                return@launch
             }
             executeVoiceCommand(
                 command = command,
@@ -296,6 +400,8 @@ class GlimpseServiceController(
     ) {
         when (command) {
             VoiceCommand.Stop -> {
+                // One-gesture take-back: "stop" also halts an errand or compose in progress.
+                cancelAssistant()
                 speechOutput.stop()
                 auditLogger.logVoiceCommand(
                     command = "stop",
@@ -397,6 +503,7 @@ class GlimpseServiceController(
         }
         activeVoiceCommandJob?.cancel()
         activeVoiceCommandJob = null
+        cancelAssistant()
         focusHealer.onFocusCleared()
         audioCapture.cancelCapture()
         speechOutput.onMicClosed()

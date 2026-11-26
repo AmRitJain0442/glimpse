@@ -1,6 +1,18 @@
 package ai.glimpse.a11y
 
+import ai.glimpse.a11y.assistant.AccessibilityUiDriver
+import ai.glimpse.a11y.assistant.AndroidAssistantPorts
+import ai.glimpse.a11y.assistant.AndroidSosChannels
+import ai.glimpse.a11y.assistant.AssistantFactory
+import ai.glimpse.a11y.assistant.GlimpseUserData
+import ai.glimpse.a11y.look.LookPipeline
+import ai.glimpse.assist.DeliveryAnnouncer
+import ai.glimpse.assist.SosController
+import ai.glimpse.assistant.GlimpseAssistant
+import ai.glimpse.assistant.ScreenContext
+import ai.glimpse.compose.FocusedField
 import ai.glimpse.intent.CommandRouter
+import ai.glimpse.voice.SpeechPriority
 import ai.glimpse.screensight.CroppedScreenshotCapturer
 import ai.glimpse.screensight.FocusHealer
 import ai.glimpse.screensight.FullScreenScreenshotCapturer
@@ -41,6 +53,12 @@ class GlimpseAccessibilityService : AccessibilityService() {
     private lateinit var audioCapture: AndroidAudioCapture
     private lateinit var speechOutput: AndroidSpeechOutput
     private lateinit var controller: GlimpseServiceController
+    private lateinit var deps: GlimpseA11yDependencies
+    private lateinit var userData: GlimpseUserData
+    private lateinit var uiDriver: AccessibilityUiDriver
+    private lateinit var assistantFactory: AssistantFactory
+    private lateinit var sosController: SosController
+    private var cachedAssistant: Pair<Boolean, GlimpseAssistant>? = null
 
     @Volatile
     private var lastFocusedSnapshot: CurrentScreenSnapshot? = null
@@ -58,6 +76,15 @@ class GlimpseAccessibilityService : AccessibilityService() {
         val deps = (applicationContext as? GlimpseA11yDependenciesProvider)
             ?.glimpseA11yDependencies()
             ?: FallbackA11yDependencies
+        this.deps = deps
+        userData = GlimpseUserData(applicationContext)
+        uiDriver = AccessibilityUiDriver(this)
+        assistantFactory = AssistantFactory(filesDir, userData, deps.auditLog, deps.errandConnections, deps::hasLlmKey)
+        sosController = SosController(
+            contacts = userData::trustedContacts,
+            channels = AndroidSosChannels(applicationContext),
+            userName = { userData.userName.ifBlank { "A Glimpse user" } },
+        )
 
         audioCapture = AndroidAudioCapture(applicationContext, serviceScope)
         speechOutput = AndroidSpeechOutput.create(applicationContext)
@@ -148,6 +175,47 @@ class GlimpseAccessibilityService : AccessibilityService() {
             providerRouterFactory = { deps.createVoiceCommandRouter() },
             speechProfileTerms = deps::speechProfileTerms,
             snapshotProvider = { captureCurrentSnapshot(focusedSource = null) ?: lastFocusedSnapshot },
+            assistantHandler = { invocation -> runAssistant(invocation, llmClient) },
+        )
+    }
+
+    private suspend fun runAssistant(invocation: AssistantInvocation, llmClient: ai.glimpse.llm.LlmClient) {
+        val hasKey = deps.hasLlmKey()
+        val assistant = cachedAssistant?.takeIf { it.first == hasKey }?.second
+            ?: assistantFactory.create(llmClient, deps.modelConfig, uiDriver, sosController).also { cachedAssistant = hasKey to it }
+        val look = if (hasKey) LookPipeline(llmClient, deps.modelConfig, userData::prescriptions) else null
+        val ports = AndroidAssistantPorts(
+            context = applicationContext,
+            controller = controller,
+            speech = speechOutput,
+            driver = uiDriver,
+            look = look,
+            userData = userData,
+            connectedApis = assistantFactory::connectedApis,
+        )
+        val snapshot = invocation.snapshot
+        val screen = ScreenContext(
+            packageName = snapshot?.packageName,
+            root = snapshot?.rootNode,
+            isSensitive = invocation.isSensitiveScreen,
+            focusedField = focusedField(snapshot),
+        )
+        assistant.handle(invocation.utterance, invocation.heard, screen, ports)
+    }
+
+    /** The text field with input focus, and the chat it belongs to (for "Replying to Priya…"). */
+    private fun focusedField(snapshot: CurrentScreenSnapshot?): FocusedField? {
+        val root = runCatching { rootInActiveWindow }.getOrNull() ?: return null
+        val input = root.findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT) ?: return null
+        if (!input.isEditable) return null
+        val chatWith = CHAT_TITLE_IDS.firstNotNullOfOrNull { id ->
+            root.findAccessibilityNodeInfosByViewId(id).firstOrNull()?.text?.toString()?.takeIf { it.isNotBlank() }
+        }
+        return FocusedField(
+            appName = snapshot?.appDisplayName ?: snapshot?.packageName ?: "this app",
+            isEditable = true,
+            hint = input.hintText?.toString(),
+            conversationWith = chatWith,
         )
     }
 
@@ -166,6 +234,14 @@ class GlimpseAccessibilityService : AccessibilityService() {
                 val snapshot = captureCurrentSnapshot(focusedSource = source) ?: return
                 lastFocusedSnapshot = snapshot
                 controller.onAccessibilityFocused(snapshot)
+            }
+            AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED -> {
+                // Delivery apps only ("Raju is at your gate, purple Zepto jacket"). Bank and
+                // UPI notifications are never read here.
+                if (controller.isPinSilence) return
+                val pkg = event.packageName?.toString() ?: return
+                val text = event.text.joinToString(" ") { it.toString() }
+                DeliveryAnnouncer.announce(pkg, text)?.let { speechOutput.speak(it, priority = SpeechPriority.SYSTEM) }
             }
         }
     }
@@ -293,4 +369,8 @@ class GlimpseAccessibilityService : AccessibilityService() {
      * blocks known banking/UPI packages and PIN/OTP/password screens by content.
      */
     private fun isCurrentWindowFlagSecure(): Boolean = false
+
+    private companion object {
+        val CHAT_TITLE_IDS = listOf("com.whatsapp:id/conversation_contact_name", "com.whatsapp.w4b:id/conversation_contact_name")
+    }
 }
