@@ -54,6 +54,7 @@ class GlassesHub(
     private val store: PairingStore,
     /** What standalone mode needs, or DISABLED when the user hasn't allowed it. */
     private val profileProvider: () -> ai.glimpse.devices.protocol.StandaloneProfile = { ai.glimpse.devices.protocol.StandaloneProfile.DISABLED },
+    private val cloudVoice: () -> ai.glimpse.llm.CloudVoice? = { null },
 ) {
     private val _session = MutableStateFlow<GlassesSession?>(null)
     val session: StateFlow<GlassesSession?> = _session
@@ -154,11 +155,12 @@ class GlassesHub(
         controller.glassesAudioCapture = GlassesAudioCapture(s, scope)
         controller.pinSilenceListener = { on -> _session.value?.let { cur -> scope.launch { cur.pinSilence(on) } } }
         s.onSpeakDone = speech::onRemoteUtteranceFinished
-        speech.setRemoteSink(GlassesSpeechSink(s, scope) { id -> speech.onRemoteUtteranceFinished(id) })
+        speech.setRemoteSink(GlassesSpeechSink(s, scope, cloudVoice) { id -> speech.onRemoteUtteranceFinished(id) })
         if (controller.isPinSilence) s.pinSilence(true)
 
         scope.launch { s.triggers.collect { t -> controller.onGlassesTrigger(t.key, t.down, SystemClock.uptimeMillis()) } }
         scope.launch { s.status.collect { st -> onStatus(st) } }
+        scope.launch { s.wakeUtterances.collect { pcm -> controller.submitWakeUtterance(pcm) } } // the glasses already played the start cue
         speech.speak("Glasses connected.", priority = SpeechPriority.SYSTEM)
         s.sendProvision(profileProvider())
         scope.launch { s.deferredRequests.collect { item -> handBack(s, item) } }

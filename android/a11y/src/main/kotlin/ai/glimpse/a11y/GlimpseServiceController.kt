@@ -81,6 +81,8 @@ class GlimpseServiceController(
      * behaviour ("That's coming soon.").
      */
     private val assistantHandler: (suspend (AssistantInvocation) -> Unit)? = null,
+    /** Event-type diagnostics only (never transcripts, screen text or audio). */
+    private val log: (String) -> Unit = {},
 ) {
     private val stateLock = Any()
     private var timeoutJob: Job? = null
@@ -308,6 +310,7 @@ class GlimpseServiceController(
     }
 
     private fun launchAssistant(invocation: AssistantInvocation) {
+        log("assistant: invoked (sensitiveScreen=${invocation.isSensitiveScreen})")
         val handler = assistantHandler ?: return
         assistantJob?.cancel()
         assistantJob = scope.launch {
@@ -336,6 +339,7 @@ class GlimpseServiceController(
     }
 
     private fun handlePttActions(actions: List<PttAction>) {
+        if (actions.isNotEmpty()) log("ptt: ${actions.joinToString { it::class.simpleName ?: "?" }} input=$activeInput")
         for (action in actions) {
             when (action) {
                 PttAction.StopSpeech -> {
@@ -393,10 +397,102 @@ class GlimpseServiceController(
                 speechOutput.onMicClosed()
             }
 
-            if (audio.pcm16MonoBytes.isEmpty()) {
-                return@launch
-            }
+            processAudio(audio)
+        }
+    }
 
+    /**
+     * An utterance captured after the wake word (phone or glasses). It takes exactly the same
+     * path as a push-to-talk release: transcription, pending question, reflexes, assistant.
+     */
+    fun submitWakeUtterance(pcm: ByteArray, wakePhrase: String = "Hey Glimpse") {
+        speechOutput.onMicClosed()
+        speechOutput.playEarcon(Earcon.LISTENING_STOP)
+        if (isPinSilence) return
+        activeVoiceCommandJob?.cancel()
+        activeVoiceCommandJob = scope.launch { processAudio(ai.glimpse.intent.AudioSource(pcm), wakePhrase = wakePhrase) }
+    }
+
+    /** The wake word was heard: same cue and TalkBack ducking as holding the button. */
+    fun onWakeWordHeard(): Boolean {
+        log("wake: heard (busy=$isBusyForWakeWord)")
+        if (isPinSilence || audioCapture.isCapturing || glassesAudioCapture?.isCapturing == true) return false
+        // Still working on the last request: a second wake would talk over its answer.
+        if (activeVoiceCommandJob?.isActive == true) return false
+        if (speechOutput.isSpeaking) speechOutput.stop()
+        speechOutput.playEarcon(Earcon.LISTENING_START)
+        speechOutput.onMicOpened()
+        return true
+    }
+
+    /** Wake word heard but nothing followed. */
+    fun onWakeUtteranceTimeout() {
+        speechOutput.onMicClosed()
+        speechOutput.playEarcon(Earcon.LISTENING_STOP)
+    }
+
+    /** True while Glimpse itself is using the mic or speaking: the wake word listener pauses. */
+    val isBusyForWakeWord: Boolean
+        get() = isPinSilence || speechOutput.isSpeaking || audioCapture.isCapturing || glassesAudioCapture?.isCapturing == true ||
+            activeVoiceCommandJob?.isActive == true
+
+    private suspend fun processAudio(audio: ai.glimpse.intent.AudioSource, wakePhrase: String? = null) {
+        log("capture: ${audio.pcm16MonoBytes.size / 32} ms, peak ${peakDbfs(audio.pcm16MonoBytes)} dBFS")
+        if (audio.pcm16MonoBytes.isEmpty()) {
+            return
+        }
+
+        speechOutput.playEarcon(Earcon.WORKING)
+        val snapshot = snapshotProvider()
+        val privacy = PrivacyGuard.evaluate(
+            packageName = snapshot?.packageName,
+            root = snapshot?.rootNode,
+            isFlagSecure = snapshot?.isFlagSecure ?: false,
+            windowTitle = snapshot?.windowTitle,
+        )
+
+        val intentCtx = IntentContext(
+            appName = snapshot?.appDisplayName ?: snapshot?.packageName,
+            appType = if (privacy.isSensitive) AppType.BANKING else AppType.OTHER,
+            languages = listOf("en", "hi"),
+            sensitivity = if (privacy.isSensitive) ScreenSensitivity.BANKING else ScreenSensitivity.NORMAL,
+        )
+
+        val routed = try {
+            providerRouterFactory().transcribeWithMetrics(audio, intentCtx)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            log("speech: failed (${failure.message})")
+            speechOutput.playEarcon(Earcon.ERROR)
+            speechOutput.speak("Didn't catch that.", priority = SpeechPriority.SYSTEM)
+            runCatching {
+                auditLogger.logVoiceCommand(
+                    command = "transcription_error",
+                    provider = null,
+                    latencyMs = 0L,
+                    packageName = snapshot?.packageName,
+                )
+            }
+            return
+        }
+
+        val result = if (wakePhrase != null) routed.result.copy(cleanText = stripWakePhrase(routed.result.cleanText, wakePhrase)) else routed.result
+        if (result.cleanText.isBlank()) { speechOutput.playEarcon(Earcon.LISTENING_STOP); return }
+        log("speech: provider=${result.provider} latencyMs=${result.latencyMs} attempts=${routed.attempts.size} heard=\"${result.cleanText}\"")
+        handleRecognized(result, snapshot, privacy)
+    }
+
+    /**
+     * Text typed or dictated into the app's "Ask Glimpse" box (for example with the Wispr Flow
+     * app's keyboard bubble). Takes the same path as speech after transcription: a pending
+     * question gets it as its answer, reflexes run, then the assistant with all its gates.
+     */
+    fun submitTypedRequest(text: String, source: String = "typed") {
+        val clean = text.trim()
+        if (clean.isEmpty() || isPinSilence) return
+        activeVoiceCommandJob?.cancel()
+        activeVoiceCommandJob = scope.launch {
             speechOutput.playEarcon(Earcon.WORKING)
             val snapshot = snapshotProvider()
             val privacy = PrivacyGuard.evaluate(
@@ -405,69 +501,54 @@ class GlimpseServiceController(
                 isFlagSecure = snapshot?.isFlagSecure ?: false,
                 windowTitle = snapshot?.windowTitle,
             )
-
-            val intentCtx = IntentContext(
-                appName = snapshot?.appDisplayName ?: snapshot?.packageName,
-                appType = if (privacy.isSensitive) AppType.BANKING else AppType.OTHER,
-                languages = listOf("en", "hi"),
-                sensitivity = if (privacy.isSensitive) ScreenSensitivity.BANKING else ScreenSensitivity.NORMAL,
-            )
-
-            val routed = try {
-                providerRouterFactory().transcribeWithMetrics(audio, intentCtx)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Throwable) {
-                speechOutput.playEarcon(Earcon.ERROR)
-                speechOutput.speak("Didn't catch that.", priority = SpeechPriority.SYSTEM)
-                runCatching {
-                    auditLogger.logVoiceCommand(
-                        command = "transcription_error",
-                        provider = null,
-                        latencyMs = 0L,
-                        packageName = snapshot?.packageName,
-                    )
-                }
-                return@launch
-            }
-
-            val result = routed.result
-
-            // A question is waiting ("Say confirm order"): this utterance is its answer.
-            val waiting = synchronized(stateLock) { pendingReply?.takeIf { it.isActive } }
-            if (waiting != null) {
-                waiting.complete(result.cleanText)
-                return@launch
-            }
-
-            // Preserve a direct stop/repeat command before consulting learned corrections.
-            val originalCommand = result.speechReadback?.heard?.let(commandRouter::route)
-            val command = when (originalCommand) {
-                VoiceCommand.Stop, VoiceCommand.Repeat, VoiceCommand.ReadSpeechProfile -> originalCommand
-                else -> commandRouter.route(result.cleanText)
-            }
-            if (command is VoiceCommand.Unsupported && assistantHandler != null) {
-                launchAssistant(AssistantInvocation(result.cleanText, result.speechReadback, snapshot, privacy.isSensitive))
-                runCatching {
-                    auditLogger.logVoiceCommand(
-                        command = "assistant",
-                        provider = result.provider.name.lowercase(),
-                        latencyMs = result.latencyMs,
-                        packageName = snapshot?.packageName,
-                        isSensitiveScreen = privacy.isSensitive,
-                    )
-                }
-                return@launch
-            }
-            executeVoiceCommand(
-                command = command,
-                providerName = result.provider.name.lowercase(),
-                latencyMs = result.latencyMs,
-                snapshot = snapshot,
-                isSensitiveScreen = privacy.isSensitive,
-                readback = result.speechReadback?.render(),
+            log("typed: source=$source text=\"$clean\"")
+            handleRecognized(
+                ai.glimpse.intent.IntentResult(cleanText = clean, provider = ai.glimpse.intent.IntentProviderId.ON_DEVICE, rawText = clean),
+                snapshot,
+                privacy,
             )
         }
+    }
+
+    private suspend fun handleRecognized(
+        result: ai.glimpse.intent.IntentResult,
+        snapshot: CurrentScreenSnapshot?,
+        privacy: ai.glimpse.screensight.ScreenPrivacyVerdict,
+    ) {
+        // A question is waiting ("Say confirm order"): this utterance is its answer.
+        val waiting = synchronized(stateLock) { pendingReply?.takeIf { it.isActive } }
+        if (waiting != null) {
+            waiting.complete(result.cleanText)
+            return
+        }
+
+        // Preserve a direct stop/repeat command before consulting learned corrections.
+        val originalCommand = result.speechReadback?.heard?.let(commandRouter::route)
+        val command = when (originalCommand) {
+            VoiceCommand.Stop, VoiceCommand.Repeat, VoiceCommand.ReadSpeechProfile -> originalCommand
+            else -> commandRouter.route(result.cleanText)
+        }
+        if (command is VoiceCommand.Unsupported && assistantHandler != null) {
+            launchAssistant(AssistantInvocation(result.cleanText, result.speechReadback, snapshot, privacy.isSensitive))
+            runCatching {
+                auditLogger.logVoiceCommand(
+                    command = "assistant",
+                    provider = result.provider.name.lowercase(),
+                    latencyMs = result.latencyMs,
+                    packageName = snapshot?.packageName,
+                    isSensitiveScreen = privacy.isSensitive,
+                )
+            }
+            return
+        }
+        executeVoiceCommand(
+            command = command,
+            providerName = result.provider.name.lowercase(),
+            latencyMs = result.latencyMs,
+            snapshot = snapshot,
+            isSensitiveScreen = privacy.isSensitive,
+            readback = result.speechReadback?.render(),
+        )
     }
 
     private suspend fun executeVoiceCommand(
@@ -589,5 +670,45 @@ class GlimpseServiceController(
         speechOutput.onMicClosed()
         speechOutput.stop()
         speechOutput.playEarcon(Earcon.LISTENING_STOP)
+    }
+
+    private fun peakDbfs(pcm: ByteArray): Int {
+        var peak = 1
+        var i = 0
+        while (i + 1 < pcm.size) {
+            val v = kotlin.math.abs(((pcm[i + 1].toInt() shl 8) or (pcm[i].toInt() and 0xff)).toShort().toInt())
+            if (v > peak) peak = v
+            i += 2
+        }
+        return (20 * kotlin.math.log10(peak / 32768.0)).toInt()
+    }
+
+    companion object {
+        /**
+         * The recording after a wake word can still hold its tail ("Hey Gleams, what time is it").
+         * Strips leading words that sound like the wake phrase (same first two letters, or a
+         * greeting standing in for "hey"), and nothing else.
+         */
+        fun stripWakePhrase(text: String, wakePhrase: String): String {
+            val phrase = wakePhrase.lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
+            val words = text.trim().split(Regex("\\s+"))
+            val greetings = setOf("hey", "hi", "hay", "he", "a", "ok", "okay", "hello")
+            fun norm(w: String) = w.lowercase().trim { !it.isLetterOrDigit() }
+            fun alike(heard: String, want: String): Boolean {
+                val h = norm(heard)
+                if (h.isEmpty()) return false
+                if (want in greetings) return h in greetings
+                return h.take(2) == want.take(2)
+            }
+            // The greeting is often lost at the start of the recording: "Glimpse, what time is it".
+            val target = if (phrase.size > 1 && phrase[0] in greetings && norm(words.firstOrNull().orEmpty()) !in greetings) phrase.drop(1) else phrase
+            var i = 0
+            while (i < words.size && i < target.size && alike(words[i], target[i])) i++
+            if (i == 0) return text.trim()
+            if (target !== phrase) return words.drop(i).joinToString(" ").trim().trimStart(',', '.', '!', '?', ' ')
+            // Only a stripped greeting on its own isn't the wake phrase ("Hi, how are you").
+            if (i == 1 && phrase.size > 1 && norm(words[0]) in greetings) return text.trim()
+            return words.drop(i).joinToString(" ").trim().trimStart(',', '.', '!', '?', ' ')
+        }
     }
 }

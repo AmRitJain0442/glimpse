@@ -55,6 +55,7 @@ Keep **Glimpse Glasses** open in front: on ML2, button presses go to the app in 
 |---|---|
 | **Hold talk**, speak, release | Same as holding volume-down on the phone. Errands, replies, questions. Answers play on the glasses. |
 | **Tap talk** briefly | Nothing (it never changes the phone's volume). |
+| **Say "Hey Glimpse"**, then your request | Same as holding talk. Teach it once with **Teach wake word** on the glasses screen, then turn it on with **Wake word on or off**. It pauses while the talk button is held or Glimpse is speaking. |
 | **Tap look** | Snapshot from the glasses camera, no aiming: "Is the curd expired?" works while holding the pack. The glasses play a shutter click. |
 | **Double-tap look** | Live view (says honestly that it isn't in this build yet). |
 | **Triple-press talk** | Stop everything. **Hold the third press** for SOS; it's sent by the phone. |
@@ -67,14 +68,14 @@ If the glasses disconnect, the phone says "Glasses disconnected. Using your phon
 
 ## 6. On their own: when the phone is out of range
 
-Turn on **Settings → AI glasses → Let my glasses work on their own** on the phone. While paired, the phone then copies these to the glasses over the encrypted link: your Gemini and Wispr Flow keys, trusted contacts, medicine list, and an optional SOS relay address. The glasses store them encrypted with the Android Keystore. Turning the switch off wipes them from the glasses at the next connection.
+Turn on **Settings → AI glasses → Let my glasses work on their own** on the phone. While paired, the phone then copies these to the glasses over the encrypted link: your Gemini key (or Vertex AI key file) and Wispr Flow key, your chosen voice, trusted contacts, medicine list, and an optional SOS relay address. The glasses store them encrypted with the Android Keystore. Turning the switch off wipes them from the glasses at the next connection.
 
 From then on, when the phone is out of range the glasses say *"Phone out of range. I'll keep helping on my own."*, and the same buttons keep working:
 
 | Works on the glasses alone (Wi-Fi needed) | How |
 |---|---|
-| Talking to Glimpse | Speech-to-text by **Wispr Flow** (first) or **Gemini** audio + cleanup (ML2 has no Google speech services) |
-| Answers spoken back | The glasses' TTS if they have one, otherwise **Gemini's voice**; with neither, an earcon plus the text on the display |
+| Talking to Glimpse | Hold talk **or say "Hey Glimpse"**. Speech-to-text by **Wispr Flow** (first) or **Gemini** audio + cleanup (ML2 has no Google speech services) |
+| Answers spoken back | **Gemini's voice** (the one chosen on the phone) first, the glasses' TTS if Gemini can't be reached; with neither, an earcon plus the text on the display |
 | Look, read, documents, expiry, medicine match | Same `LookPipeline` as the phone; faces blurred on the glasses before upload |
 | Bus and plate watchers | Glasses camera at 2 fps, on-device OCR on the glasses (ML Kit, bundled), never the cloud |
 | Change check, life-log, undo history, dosage refusal, "what did I just do?" | Same assistant code as the phone |

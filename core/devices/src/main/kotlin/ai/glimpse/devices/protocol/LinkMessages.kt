@@ -93,6 +93,10 @@ sealed class LinkMessage {
 
     // --- glasses → phone (standalone hand-back) ------------------------------------
 
+    /** Speech captured after the glasses heard the wake word. Binary payload: PCM16 mono 16 kHz. */
+    @Serializable @SerialName("wake_utterance")
+    data class WakeUtterance(val seq: Int) : LinkMessage()
+
     /** Something asked on the glasses alone that needs the phone (an errand, a message, a call). */
     @Serializable @SerialName("deferred")
     data class DeferredRequest(val id: String, val utterance: String, val reason: String, val askedAtMs: Long) : LinkMessage()

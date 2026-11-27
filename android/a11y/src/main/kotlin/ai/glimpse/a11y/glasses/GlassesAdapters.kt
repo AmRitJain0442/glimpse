@@ -54,12 +54,24 @@ class GlassesAudioCapture(private val session: GlassesSession, private val scope
 }
 
 /** Speech and earcons played on the glasses while they are connected. */
-class GlassesSpeechSink(private val session: GlassesSession, private val scope: CoroutineScope, private val onFailed: (String) -> Unit) : RemoteSpeechSink {
+class GlassesSpeechSink(
+    private val session: GlassesSession,
+    private val scope: CoroutineScope,
+    /** The phone's natural cloud voice, rendered here and streamed to the glasses. */
+    private val cloudVoice: () -> ai.glimpse.llm.CloudVoice? = { null },
+    private val onFailed: (String) -> Unit,
+) : RemoteSpeechSink {
     override val isActive: Boolean get() = session.isOpen
 
     override fun speak(utteranceId: String, text: String, languageTag: String?): Boolean {
         if (!session.isOpen) return false
-        scope.launch { if (!session.speak(utteranceId, text, languageTag)) onFailed(utteranceId) }
+        scope.launch {
+            val voice = cloudVoice()
+            val audio = voice?.let { kotlinx.coroutines.withTimeoutOrNull(6_000) { it.synthesize(text, languageTag) } }
+            val ok = if (audio != null) session.playPcm(utteranceId, Pcm(audio.pcm, audio.sampleRateHz), reportDone = true)
+                else session.speak(utteranceId, text, languageTag)
+            if (!ok) onFailed(utteranceId)
+        }
         return true
     }
 

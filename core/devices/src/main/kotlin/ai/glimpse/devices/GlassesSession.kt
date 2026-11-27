@@ -56,6 +56,10 @@ class GlassesSession private constructor(
     /** Requests the wearer made on the glasses while the phone was away, handed back now. */
     val deferredRequests: SharedFlow<ai.glimpse.devices.protocol.DeferredItem> = _deferred
 
+    private val _wakeUtterances = MutableSharedFlow<ByteArray>(extraBufferCapacity = 4)
+    /** Speech captured after the wake word on the glasses. */
+    val wakeUtterances: SharedFlow<ByteArray> = _wakeUtterances
+
     /** Called when the glasses finish (or abandon) a speech utterance. */
     @Volatile var onSpeakDone: ((String) -> Unit)? = null
 
@@ -85,6 +89,7 @@ class GlassesSession private constructor(
                     is LinkMessage.CaptureFailed -> captures.remove(m.requestId)?.complete(null)
                     is LinkMessage.SpeakDone -> onSpeakDone?.invoke(m.id)
                     is LinkMessage.Status -> _status.value = m.status
+                    is LinkMessage.WakeUtterance -> _wakeUtterances.emit(env.payload)
                     is LinkMessage.DeferredRequest -> _deferred.emit(ai.glimpse.devices.protocol.DeferredItem(m.id, m.utterance, m.reason, m.askedAtMs))
                     else -> Unit
                 }

@@ -150,33 +150,55 @@ class StandaloneBrain(
         speech.playEarcon(Earcon.LISTENING_STOP)
         scope.launch {
             val audio = try { audioCapture.stopCapture() } finally { speech.onMicClosed() }
-            if (audio.pcm16MonoBytes.isEmpty()) return@launch
-            val router = providerRouter() ?: run {
-                speech.speak("I can't understand speech without your phone yet. Pair once with the phone and turn on 'work on their own'.", SpeechPriority.SYSTEM)
-                return@launch
-            }
-            speech.playEarcon(Earcon.WORKING)
-            val result = try {
-                router.transcribe(audio, IntentContext(appName = "Glimpse glasses", appType = AppType.OTHER, languages = listOf("en", "hi")))
-            } catch (c: CancellationException) {
-                throw c
-            } catch (_: Exception) {
-                speech.playEarcon(Earcon.ERROR)
-                speech.speak("Didn't catch that. Check the glasses' Wi-Fi.", SpeechPriority.SYSTEM)
-                return@launch
-            }
-            val text = result.cleanText.trim()
-            if (text.isEmpty()) return@launch
+            process(audio)
+        }
+    }
 
-            synchronized(lock) { pendingReply?.takeIf { it.isActive } }?.let { it.complete(text); return@launch }
+    /** Wake-word speech (captured by the glasses' wake loop): same path as the talk button. */
+    fun submitWakeUtterance(pcm: ByteArray) {
+        speech.onMicClosed()
+        speech.playEarcon(Earcon.LISTENING_STOP)
+        scope.launch { process(ai.glimpse.intent.AudioSource(pcm)) }
+    }
 
-            when (val cmd = commandRouter.route(text)) {
-                VoiceCommand.Stop -> { assistantJob?.cancel(); speech.stop() }
-                VoiceCommand.Repeat -> if (!speech.repeatLast()) speech.speak("Nothing to repeat yet.", SpeechPriority.SYSTEM)
-                VoiceCommand.WhatsOnScreen, is VoiceCommand.WhereIs ->
-                    speech.speak("Reading a screen needs your phone. On the glasses I can look, read and check things for you.", SpeechPriority.ANSWER)
-                else -> launchAssistant(if (cmd is VoiceCommand.ReadSpeechProfile) text else text, result.speechReadback)
-            }
+    /** Wake word heard: same cue as holding the talk button. Returns false while busy. */
+    fun onWakeWordHeard(): Boolean {
+        if (audioCapture.isCapturing) return false
+        if (speech.isSpeaking) speech.stop()
+        speech.playEarcon(Earcon.LISTENING_START)
+        speech.onMicOpened()
+        return true
+    }
+
+    val isBusyForWakeWord: Boolean get() = speech.isSpeaking || audioCapture.isCapturing
+
+    private suspend fun process(audio: ai.glimpse.intent.AudioSource) {
+        if (audio.pcm16MonoBytes.isEmpty()) return
+        val router = providerRouter() ?: run {
+            speech.speak("I can't understand speech without your phone yet. Pair once with the phone and turn on 'work on their own'.", SpeechPriority.SYSTEM)
+            return
+        }
+        speech.playEarcon(Earcon.WORKING)
+        val result = try {
+            router.transcribe(audio, IntentContext(appName = "Glimpse glasses", appType = AppType.OTHER, languages = listOf("en", "hi")))
+        } catch (c: CancellationException) {
+            throw c
+        } catch (_: Exception) {
+            speech.playEarcon(Earcon.ERROR)
+            speech.speak("Didn't catch that. Check the glasses' Wi-Fi.", SpeechPriority.SYSTEM)
+            return
+        }
+        val text = result.cleanText.trim()
+        if (text.isEmpty()) return
+
+        synchronized(lock) { pendingReply?.takeIf { it.isActive } }?.let { it.complete(text); return }
+
+        when (val cmd = commandRouter.route(text)) {
+            VoiceCommand.Stop -> { assistantJob?.cancel(); speech.stop() }
+            VoiceCommand.Repeat -> if (!speech.repeatLast()) speech.speak("Nothing to repeat yet.", SpeechPriority.SYSTEM)
+            VoiceCommand.WhatsOnScreen, is VoiceCommand.WhereIs ->
+                speech.speak("Reading a screen needs your phone. On the glasses I can look, read and check things for you.", SpeechPriority.ANSWER)
+            else -> launchAssistant(if (cmd is VoiceCommand.ReadSpeechProfile) text else text, result.speechReadback)
         }
     }
 

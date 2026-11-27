@@ -121,6 +121,8 @@ class AssistantFactory(
                 statement = { null },
                 registers = { null },
                 audit = audit,
+                answer = if (hasLlmKey()) { q -> ai.glimpse.intent.GeminiAnswerer(llm, models).answer(q) } else null,
+                looksLikeErrand = ai.glimpse.intent.GeminiAnswerer::looksLikeErrand,
             ),
         )
     }

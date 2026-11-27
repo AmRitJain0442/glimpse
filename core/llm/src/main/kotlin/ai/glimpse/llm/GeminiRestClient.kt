@@ -59,22 +59,19 @@ class GeminiRestClient(
     private val retryPolicy: RetryPolicy = RetryPolicy(),
     private val delayFn: suspend (Long) -> Unit = { delay(it) },
     private val json: Json = Json { ignoreUnknownKeys = true },
+    /** Vertex AI (service account) or AI Studio (API key). Defaults to the API key. */
+    private val endpoint: GeminiEndpoint = ApiKeyEndpoint(apiKeyProvider, modelConfig.baseUrl),
 ) : LlmClient {
 
     override suspend fun generateContent(request: LlmRequest): LlmResponse {
-        val apiKey = apiKeyProvider().trim()
-        if (apiKey.isEmpty()) {
-            throw LlmException.InvalidResponseException("Gemini API key is not configured")
-        }
-
-        val url = "${modelConfig.baseUrl.trimEnd('/')}/models/${request.model}:generateContent"
+        val (url, authHeaders) = endpoint.target(request.model, "generateContent")
         val requestJson = buildRequestJson(request)
 
         var lastError: LlmException? = null
         for (attempt in 0..retryPolicy.maxRetries) {
             val httpRequest = Request.Builder()
                 .url(url)
-                .header("x-goog-api-key", apiKey)
+                .apply { authHeaders.forEach { (k, v) -> header(k, v) } }
                 .header("Content-Type", "application/json")
                 .post(requestJson.toRequestBody(JSON_MEDIA_TYPE))
                 .build()
@@ -135,11 +132,17 @@ class GeminiRestClient(
                 }
             })
 
+            // Gemini 3.x thinks before answering by default; a voice assistant needs the answer now.
+            val minimalThinking = request.model.startsWith("gemini-3")
             val hasGenerationConfig = request.responseJsonSchema != null ||
                 request.temperature != null ||
-                request.maxOutputTokens != null
+                request.maxOutputTokens != null ||
+                minimalThinking
             if (hasGenerationConfig) {
                 put("generationConfig", buildJsonObject {
+                    if (minimalThinking) {
+                        put("thinkingConfig", buildJsonObject { put("thinkingLevel", "minimal") })
+                    }
                     if (request.temperature != null) {
                         put("temperature", request.temperature)
                     }

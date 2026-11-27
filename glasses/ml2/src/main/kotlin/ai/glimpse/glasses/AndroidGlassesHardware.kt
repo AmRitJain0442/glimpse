@@ -130,6 +130,8 @@ class AndroidGlassesHardware(private val context: Context, private val prefs: Gl
 
     // --- Mic ---------------------------------------------------------------------------
     @Volatile private var recorder: AudioRecord? = null
+
+    val isMicActive: Boolean get() = recorder != null
     private var micThread: Thread? = null
 
     override fun startMic(onChunk: (ByteArray) -> Unit): Boolean {

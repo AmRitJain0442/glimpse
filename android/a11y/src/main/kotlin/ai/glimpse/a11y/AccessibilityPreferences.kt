@@ -103,6 +103,15 @@ interface GlimpseA11yDependencies {
     /** Keystore-backed cipher for secrets at rest (glasses pairing keys). Null = app-private storage only. */
     val secretCipher: ai.glimpse.audit.AuditCipher? get() = null
 
+    /** The natural voice for answers (Gemini TTS / ElevenLabs), or null for the phone voice. */
+    fun cloudVoice(): ai.glimpse.llm.CloudVoice? = null
+
+    /** Speech speed for the cloud voice (TalkBack users often prefer 1.5x or more). */
+    fun speechSpeed(): Float = 1f
+
+    /** The Vertex AI service-account JSON, copied to glasses only when standalone mode is allowed. */
+    fun vertexServiceAccountForGlasses(): String? = null
+
     /** Gemini and Wispr Flow keys, copied to glasses only when the user allows standalone mode. */
     fun apiKeysForGlasses(): Pair<String, String>? = null
 

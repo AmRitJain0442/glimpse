@@ -125,6 +125,34 @@ class GlassesActivity : Activity() {
         prompt()
     }
 
+    // --- Wake word ---------------------------------------------------------------------
+
+    private fun teachWakeWord() {
+        val hw = GlassesRuntime.hardware ?: run { say("Glasses are still starting. Try again in a moment."); return }
+        val phrase = "Hey Glimpse"
+        GlassesRuntime.wakeLoop?.stop()
+        scope.launch {
+            val result = GlassesWakeLoop.teach(this@GlassesActivity, hw, phrase, ::say)
+            if (result is ai.glimpse.voice.wake.EnrollmentResult.Ready) {
+                val store = GlassesWakeStore(this@GlassesActivity)
+                store.save(result.model)
+                store.enabled = true
+                say(result.spoken)
+            } else {
+                say("Couldn't learn the wake word. Check the microphone permission and try again somewhere quiet.")
+            }
+            GlassesRuntime.refreshWakeWord()
+        }
+    }
+
+    private fun toggleWakeWord() {
+        val store = GlassesWakeStore(this)
+        if (store.load() == null) { say("Teach the wake word first."); return }
+        store.enabled = !store.enabled
+        GlassesRuntime.refreshWakeWord()
+        say(if (store.enabled) "Wake word on. Say hey Glimpse, then your request." else "Wake word off. The talk button still works.")
+    }
+
     // --- UI ----------------------------------------------------------------------------
 
     private fun buildUi(): View {
@@ -169,6 +197,8 @@ class GlassesActivity : Activity() {
                 say("Pairing. On your phone, say: pair my glasses.")
             })
             addView(button("Learn my buttons") { learnButtons() })
+            addView(button("Teach wake word") { teachWakeWord() })
+            addView(button("Wake word on or off") { toggleWakeWord() })
             addView(address)
             addView(button("Save phone address") {
                 prefs.manualPhoneAddress = address.text.toString()

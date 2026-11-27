@@ -45,6 +45,16 @@ object GlassesRuntime {
     @Volatile var standalone: GlassesStandalone? = null
     val pendingCode = MutableStateFlow<PendingCode?>(null)
 
+    @Volatile var wakeLoop: GlassesWakeLoop? = null
+    @Volatile var wakeScope: CoroutineScope? = null
+
+    /** (Re)start or stop "Hey Glimpse" after teaching or toggling it. */
+    fun refreshWakeWord() {
+        val loop = wakeLoop ?: return
+        loop.stop()
+        wakeScope?.let(loop::start)
+    }
+
     /** Learn mode: the next presses are recorded instead of sent. */
     @Volatile var learner: ((Int) -> Unit)? = null
 
@@ -152,6 +162,8 @@ class GlassesClientService : Service() {
             )
             GlassesRuntime.connector = connector
             connector.start()
+            GlassesRuntime.wakeScope = scope
+            GlassesRuntime.wakeLoop = GlassesWakeLoop(applicationContext, hardware, GlassesWakeStore(applicationContext)).also { it.start(scope) }
             var last: LinkState? = null
             var wasConnected = false
             connector.status.collect { st ->
@@ -193,6 +205,9 @@ class GlassesClientService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
     override fun onDestroy() {
+        GlassesRuntime.wakeLoop?.stop()
+        GlassesRuntime.wakeLoop = null
+        GlassesRuntime.wakeScope = null
         GlassesRuntime.connector?.stop()
         GlassesRuntime.connector = null
         GlassesRuntime.standalone?.shutdown()

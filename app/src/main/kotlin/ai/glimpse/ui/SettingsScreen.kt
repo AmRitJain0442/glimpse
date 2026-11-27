@@ -92,6 +92,10 @@ fun SettingsScreen(
         ScreenHeader(title = "Settings")
 
         EnterItem(index = 0) {
+            GlimpseCard { AskGlimpseCard() }
+        }
+
+        EnterItem(index = 0) {
             Column(verticalArrangement = Arrangement.spacedBy(Glimpse.spacing.m)) {
                 SectionLabel("Volume Down")
                 PushToTalkCard(isPttEnabled = isPttEnabled, onTogglePtt = onTogglePtt)
@@ -117,6 +121,14 @@ fun SettingsScreen(
             GlimpseCard { GlassesSettings() }
         }
 
+        EnterItem(index = 3) {
+            GlimpseCard { VoiceAndGeminiSettings() }
+        }
+
+        EnterItem(index = 3) {
+            GlimpseCard { WakeWordSettings() }
+        }
+
         EnterItem(index = 4) {
             Column(verticalArrangement = Arrangement.spacedBy(Glimpse.spacing.m)) {
                 SectionLabel("API keys")
@@ -135,7 +147,7 @@ fun SettingsScreen(
                     StatusChip(
                         isOn = storedSettings.hasWisprKey,
                         onText = "Wispr Flow key saved",
-                        offText = "Wispr Flow key not set (optional)",
+                        offText = "Wispr Flow key not set (paste it below)",
                         label = "Wispr Flow API key",
                     )
 
@@ -145,9 +157,9 @@ fun SettingsScreen(
                             geminiInput = it
                             hasEditedGemini = true
                         },
-                        label = "Gemini API key (required)",
+                        label = "Gemini API key (or import a Vertex key file above)",
                         placeholder = "Enter Gemini API key",
-                        fieldDescription = "Gemini API key input field, required",
+                        fieldDescription = "Gemini API key input field. Not needed if you imported a Vertex AI key file.",
                         revealed = showGemini,
                         onToggleReveal = { showGemini = !showGemini },
                         keyName = "Gemini API key",

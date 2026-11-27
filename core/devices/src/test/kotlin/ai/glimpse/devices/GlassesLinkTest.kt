@@ -191,7 +191,7 @@ class GlassesLinkTest {
 
             // Buttons: barge-in happens on the glasses before the phone hears the press.
             hw.outputActive = true
-            val trig = async { session.triggers.first() }
+            val trig = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { session.triggers.first() }
             agent.onButton(TriggerKey.SPEAK, true)
             assertEquals(GlassesTrigger(TriggerKey.SPEAK, true), trig.await())
             assertEquals(1, hw.stopOutputCalls)
@@ -281,6 +281,18 @@ class GlassesLinkTest {
             srv.stop()
         }
     }
+
+    @Test
+    fun `speech after the glasses wake word reaches the phone intact`() = runBlocking {
+        withTimeout(20_000) {
+            val (session, agent, srv) = connectedPair(FakeHardware())
+            val pcm = ByteArray(48_000) { (it % 251).toByte() }
+            val got = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { session.wakeUtterances.first() }
+            agent.sendWakeUtterance(pcm)
+            assertTrue(pcm.contentEquals(got.await()))
+            agent.close(); session.close(); srv.stop()
+        }
+    }
 }
 
 class StandaloneHandoffTest {
@@ -318,4 +330,5 @@ class StandaloneHandoffTest {
             agent.close(); session.close(); srv.stop()
         }
     }
+
 }

@@ -18,6 +18,10 @@ data class StandaloneProfile(
     val enabled: Boolean,
     val geminiApiKey: String = "",
     val wisprFlowApiKey: String = "",
+    /** Gemini on Vertex AI (service-account JSON); preferred over the API key when present. */
+    val vertexServiceAccountJson: String = "",
+    /** Prebuilt Gemini voice for spoken answers. */
+    val voiceName: String = "Sulafat",
     val userName: String = "",
     val trustedContacts: List<ProfileContact> = emptyList(),
     val medicines: List<ProfileMedicine> = emptyList(),

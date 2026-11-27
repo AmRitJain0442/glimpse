@@ -65,12 +65,32 @@ class AndroidOnDeviceSpeechRecognizer(
     override suspend fun transcribeWithContext(audio: AudioSource, ctx: IntentContext): RawSpeech =
         recognizeWithContext(audio, ctx)
 
+    private val debug = context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+    private fun log(msg: String) { if (debug) android.util.Log.i("Glimpse", "stt: $msg") }
+
+    /**
+     * Tries the on-device engine first; if it hears nothing (language pack missing, or the
+     * engine can't take recorded audio on this phone), retries once with the phone's standard
+     * recognizer, which still prefers offline.
+     */
     override suspend fun recognizeWithContext(audio: AudioSource, ctx: IntentContext): RawSpeech {
+        val onDevice = isOnDeviceAvailable()
+        return try {
+            recognizeOnce(audio, ctx, onDevice).also { log("ok (onDevice=$onDevice)") }
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (first: Exception) {
+            log("failed (onDevice=$onDevice, lang=${resolveLanguageTag(ctx.languages)}): ${first.message}")
+            if (!onDevice || !SpeechRecognizer.isRecognitionAvailable(appContext)) throw first
+            recognizeOnce(audio, ctx, preferOnDevice = false).also { log("ok on standard recognizer") }
+        }
+    }
+
+    private suspend fun recognizeOnce(audio: AudioSource, ctx: IntentContext, preferOnDevice: Boolean): RawSpeech {
         if (!hasAudioPermission()) {
             throw SecurityException("RECORD_AUDIO permission is required for on-device speech recognition")
         }
 
-        val preferOnDevice = isOnDeviceAvailable()
         if (!preferOnDevice && !SpeechRecognizer.isRecognitionAvailable(appContext)) {
             throw IllegalStateException("No speech recognition service is available on this device")
         }

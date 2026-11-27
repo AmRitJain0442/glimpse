@@ -139,8 +139,18 @@ class GlassesStandalone(
     private fun geminiKey() = profile().geminiApiKey.takeIf { profile().enabled }.orEmpty()
     private fun wisprKey() = profile().wisprFlowApiKey.takeIf { profile().enabled }.orEmpty()
 
-    private val llm = GeminiRestClient(apiKeyProvider = ::geminiKey, modelConfig = models)
-    private val cloudVoice = GeminiSpeechSynthesizer(::geminiKey, models)
+    /** Gemini only: Vertex AI when a service account was provisioned, else the API key. */
+    private val endpoint: ai.glimpse.llm.GeminiEndpoint = run {
+        val vertex = ai.glimpse.llm.VertexEndpoint({ ai.glimpse.llm.ServiceAccount.parse(profile().vertexServiceAccountJson.takeIf { profile().enabled }.orEmpty()) })
+        val key = ai.glimpse.llm.ApiKeyEndpoint(::geminiKey, models.baseUrl)
+        object : ai.glimpse.llm.GeminiEndpoint {
+            override val isConfigured: Boolean get() = vertex.isConfigured || key.isConfigured
+            override suspend fun target(model: String, method: String) = if (vertex.isConfigured) vertex.target(model, method) else key.target(model, method)
+        }
+    }
+    private fun geminiReady() = endpoint.isConfigured
+    private val llm = GeminiRestClient(apiKeyProvider = ::geminiKey, modelConfig = models, endpoint = endpoint)
+    private val cloudVoice = GeminiSpeechSynthesizer(::geminiKey, models, { profile().voiceName }, endpoint = endpoint)
     val queue = DeferredQueue(store)
 
     @Volatile var lastShownText: String = ""
@@ -151,17 +161,16 @@ class GlassesStandalone(
     private val tts = object : TtsEngine {
         override fun speak(utteranceId: String, text: String, languageTag: String?) {
             lastShownText = text
-            if (hardware.capabilities.tts) {
-                hardware.speak(utteranceId, text, languageTag) { coordinator.onUtteranceFinished(it) }
-                return
-            }
+            // The natural Gemini voice first; the glasses' own TTS as the fallback; never silent.
             scope.launch {
-                val audio = cloudVoice.synthesize(text, languageTag ?: profile().languageTag)
-                if (audio == null) {
-                    hardware.localCue(ai.glimpse.devices.LocalCue.ERROR)
-                    coordinator.onUtteranceFinished(utteranceId)
-                } else {
-                    hardware.playPcm(utteranceId, audio.pcm, audio.sampleRateHz) { coordinator.onUtteranceFinished(it) }
+                val audio = if (geminiReady()) kotlinx.coroutines.withTimeoutOrNull(6_000) { cloudVoice.synthesize(text, languageTag ?: profile().languageTag) } else null
+                when {
+                    audio != null -> hardware.playPcm(utteranceId, audio.pcm, audio.sampleRateHz) { coordinator.onUtteranceFinished(it) }
+                    hardware.capabilities.tts -> hardware.speak(utteranceId, text, languageTag) { coordinator.onUtteranceFinished(it) }
+                    else -> {
+                        hardware.localCue(ai.glimpse.devices.LocalCue.ERROR)
+                        coordinator.onUtteranceFinished(utteranceId)
+                    }
                 }
             }
         }
@@ -198,8 +207,8 @@ class GlassesStandalone(
     private fun router(): ProviderRouter? {
         if (!profile().enabled) return null
         val providers = buildList {
-            if (wisprKey().isNotBlank()) add(WisprFlowProvider(apiKeyProvider = ::wisprKey))
-            if (geminiKey().isNotBlank()) add(GeminiCleanupProvider(rawTranscriber = GeminiAudioTranscriber(llm, models), llmClient = llm, modelConfig = models))
+            if (wisprKey().isNotBlank()) add(ai.glimpse.intent.WisprFlowRestProvider(apiKeyProvider = ::wisprKey))
+            if (geminiReady()) add(GeminiCleanupProvider(rawTranscriber = GeminiAudioTranscriber(llm, models), llmClient = llm, modelConfig = models))
         }
         if (providers.isEmpty()) return null
         return ProviderRouter(providers, ProviderRouterConfig(preferredOrder = listOf(IntentProviderId.WISPR_FLOW, IntentProviderId.GEMINI_CLEANUP), timeoutMs = 12_000))
@@ -239,7 +248,7 @@ class GlassesStandalone(
     private val assistant = GlimpseAssistant(
         AssistantDeps(
             compileTask = { text ->
-                if (geminiKey().isBlank()) error("no key")
+                if (!geminiReady()) error("no key")
                 TaskCompiler(llm, models).compile(text, PreferenceMemory())
             },
             errands = null,
@@ -262,6 +271,8 @@ class GlassesStandalone(
                 queue.add(utterance, reason)
                 "${reason.replaceFirstChar { it.uppercase() }} needs your phone. I've saved it and I'll ask you when the phone is back in range."
             },
+            answer = { q -> if (geminiReady()) ai.glimpse.intent.GeminiAnswerer(llm, models).answer(q) else null },
+            looksLikeErrand = ai.glimpse.intent.GeminiAnswerer::looksLikeErrand,
         ),
     )
 
@@ -273,7 +284,7 @@ class GlassesStandalone(
         override suspend fun exitPinSilence() = Unit
         override suspend fun launchUpiIntent(uri: String) = false
         override suspend fun look(kind: PerceptionQueryKind, question: String): String {
-            if (geminiKey().isBlank() && kind != PerceptionQueryKind.CURRENCY) return "Looking needs your phone, or turn on 'work on their own' in the phone's Glimpse settings."
+            if (!geminiReady() && kind != PerceptionQueryKind.CURRENCY) return "Looking needs your phone, or turn on 'work on their own' in the phone's Glimpse settings."
             hardware.localCue(ai.glimpse.devices.LocalCue.SHUTTER)
             val frame = hardware.captureStill() ?: return "The glasses camera isn't available right now."
             return look.answer(kind, question, frame.jpeg)
@@ -324,7 +335,7 @@ class GlassesStandalone(
         handle = { utterance, heard -> assistant.handle(utterance, heard, ScreenContext(null, null, false, null), ports) },
     )
 
-    val isReady: Boolean get() = profile().enabled && (geminiKey().isNotBlank() || wisprKey().isNotBlank())
+    val isReady: Boolean get() = profile().enabled && (geminiReady() || wisprKey().isNotBlank())
 
     /** Called when the phone sends a new profile. */
     fun onProvision(p: StandaloneProfile) {

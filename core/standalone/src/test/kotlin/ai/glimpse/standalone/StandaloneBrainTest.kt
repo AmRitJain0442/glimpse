@@ -137,4 +137,21 @@ class StandaloneBrainTest {
         reloaded.acknowledge(item.id)
         assertFalse(DeferredQueue(store).pending().isNotEmpty())
     }
+
+    @Test
+    fun `wake word speech takes the same path as the talk button`() = runTest {
+        val handled = mutableListOf<String>()
+        val mic = Mic()
+        val speech = Speech().apply { isSpeaking = true }
+        val brain = StandaloneBrain(this, PushToTalkStateMachine(), mic, speech, { router("what is in front of me") }, handle = { u, _ -> handled += u })
+        assertTrue(brain.isBusyForWakeWord)
+        assertTrue(brain.onWakeWordHeard(), "the wake word barges in on speech")
+        assertFalse(speech.isSpeaking)
+        brain.submitWakeUtterance(ByteArray(16_000))
+        advanceUntilIdle()
+        assertEquals(listOf("what is in front of me"), handled)
+
+        mic.isCapturing = true
+        assertFalse(brain.onWakeWordHeard(), "ignored while the talk button is held")
+    }
 }

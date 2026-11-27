@@ -261,18 +261,15 @@ private fun DashboardGrid(tiles: List<@Composable () -> Unit>) {
         val columns = if ((maxWidth - spacing) / 2 >= 160.dp * fontScale) 2 else 1
         Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
             tiles.chunked(columns).forEach { row ->
+                // No IntrinsicSize here: tile values use dot-matrix text (BoxWithConstraints, a
+                // SubcomposeLayout), which can't answer intrinsic queries and crashed the app
+                // (and with it the voice service) whenever Status was opened.
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Min),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(spacing),
                 ) {
                     row.forEach { tile ->
-                        Column(
-                            Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
-                        ) { tile() }
+                        Column(Modifier.weight(1f)) { tile() }
                     }
                     repeat(columns - row.size) { Column(Modifier.weight(1f)) { } }
                 }
@@ -287,7 +284,6 @@ private fun StatusTile(label: String, content: @Composable ColumnScope.() -> Uni
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .fillMaxHeight()
             .semantics(mergeDescendants = true) { },
         shape = MaterialTheme.shapes.large,
         color = Glimpse.colors.surface,

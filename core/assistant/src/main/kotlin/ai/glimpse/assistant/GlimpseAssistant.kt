@@ -112,6 +112,10 @@ data class AssistantDeps(
      * spoken acknowledgement. Null on the phone itself.
      */
     val deferToPhone: (suspend (utterance: String, reason: String) -> String)? = null,
+    /** A short spoken answer to a question that isn't an errand; null when no LLM is configured. */
+    val answer: (suspend (question: String) -> String?)? = null,
+    /** True when the utterance asks for an action (order, pay, send...) rather than information. */
+    val looksLikeErrand: (String) -> Boolean = { false },
 )
 
 /**
@@ -259,6 +263,14 @@ class GlimpseAssistant(
 
     // --- Compose and errands -----------------------------------------------------------
 
+    private suspend fun tryAnswer(utterance: String): String? = try {
+        deps.answer?.invoke(utterance)
+    } catch (c: CancellationException) {
+        throw c
+    } catch (_: Exception) {
+        null
+    }
+
     private suspend fun freeform(utterance: String, heard: SpeechReadback?, screen: ScreenContext, ports: AssistantPorts): String {
         val route = composeRouter.route(utterance, screen.focusedField)
         val defer = deps.deferToPhone
@@ -266,6 +278,9 @@ class GlimpseAssistant(
             if (defer != null && screen.focusedField == null) return defer(utterance, "sending a message")
             return compose(route.text, route.recipient, route.announcement, screen, ports)
         }
+
+        // A question, not an errand: answer it ("what time is it", "what's 15% of 840").
+        if (!deps.looksLikeErrand(utterance)) tryAnswer(utterance)?.let { return it }
 
         val compile = deps.compileTask
             ?: return defer?.invoke(utterance, "that errand")
@@ -276,12 +291,13 @@ class GlimpseAssistant(
         } catch (c: CancellationException) {
             throw c
         } catch (_: Exception) {
-            return "I didn't understand that as an errand. Try again, or say help."
+            return tryAnswer(utterance) ?: "I didn't understand that as an errand. Try again, or say help."
         }
-        val intent = Intent.fromWireName(spec.intent) ?: return "I can't do that yet."
+        val intent = Intent.fromWireName(spec.intent) ?: return tryAnswer(utterance) ?: "I can't do that yet."
         if (intent == Intent.REPLY_DRAFT) return compose(utterance, spec.provider.preferred, "Writing…", screen, ports)
         if (!intent.isMoneyMoving) {
-            return "I understood that as ${ai.glimpse.policy.SpokenCopy.describeIntent(intent).lowercase()}. I can't do that one by myself yet; say help to call someone."
+            return tryAnswer(utterance)
+                ?: "I understood that as ${ai.glimpse.policy.SpokenCopy.describeIntent(intent).lowercase()}. I can't do that one by myself yet; say help to call someone."
         }
 
         val runner = deps.errands

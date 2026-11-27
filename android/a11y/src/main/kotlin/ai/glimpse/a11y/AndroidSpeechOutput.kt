@@ -5,6 +5,8 @@ import ai.glimpse.voice.AudioFocusMode
 import ai.glimpse.voice.CoordinatedSpeechOutput
 import ai.glimpse.voice.EarconPlayer
 import ai.glimpse.voice.Earcon
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import ai.glimpse.voice.SpeechOutput
 import ai.glimpse.voice.TtsEngine
 import android.content.Context
@@ -116,6 +118,15 @@ class AndroidSpeechOutput private constructor(
     private val routingEarcons: RoutingEarconPlayer,
 ) : SpeechOutput by coordinator {
 
+    /**
+     * The natural voice for answers (Gemini TTS by default, ElevenLabs optional), at [speed].
+     * The phone's TTS remains the fallback whenever the cloud voice is unavailable or slow.
+     */
+    fun setCloudVoice(voice: (() -> ai.glimpse.llm.CloudVoice?)?, speed: () -> Float = { 1f }) {
+        ttsHolder.cloudVoice = voice
+        ttsHolder.speed = speed
+    }
+
     /** Route speech and earcons to glasses (or back to the phone with null). */
     fun setRemoteSink(sink: RemoteSpeechSink?) {
         coordinator.stop()
@@ -133,11 +144,39 @@ class AndroidSpeechOutput private constructor(
         var onFinished: ((String) -> Unit)? = null
         @Volatile
         var remote: RemoteSpeechSink? = null
+        @Volatile
+        var cloudVoice: (() -> ai.glimpse.llm.CloudVoice?)? = null
+        @Volatile
+        var speed: () -> Float = { 1f }
+        private val cloudScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+        private var cloudJob: kotlinx.coroutines.Job? = null
+        private val player = CloudVoicePlayer()
+        private val cache = object : LinkedHashMap<String, ai.glimpse.llm.SpeechAudio>(32, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ai.glimpse.llm.SpeechAudio>?) = size > 40
+        }
 
         override fun speak(utteranceId: String, text: String, languageTag: String?) {
             remote?.takeIf { it.isActive }?.let { sink ->
                 if (sink.speak(utteranceId, text, languageTag)) return
             }
+            val voice = cloudVoice?.invoke()
+            if (voice != null) {
+                cloudJob?.cancel()
+                cloudJob = cloudScope.launch {
+                    val key = "${voice.label}|$languageTag|$text"
+                    val cached = synchronized(cache) { cache[key] }
+                    val audio = cached ?: kotlinx.coroutines.withTimeoutOrNull(6_000) { voice.synthesize(text, languageTag) }
+                    if (audio != null && cached == null) synchronized(cache) { cache[key] = audio }
+                    if (!isActive) return@launch
+                    if (audio == null) speakOnDevice(utteranceId, text, languageTag) // never silent
+                    else player.play(audio, speed()) { onFinished?.invoke(utteranceId) }
+                }
+                return
+            }
+            speakOnDevice(utteranceId, text, languageTag)
+        }
+
+        private fun speakOnDevice(utteranceId: String, text: String, languageTag: String?) {
             val engine = tts
             if (!ready || engine == null) {
                 onFinished?.invoke(utteranceId)
@@ -154,6 +193,8 @@ class AndroidSpeechOutput private constructor(
 
         override fun stop() {
             remote?.takeIf { it.isActive }?.stop()
+            cloudJob?.cancel()
+            player.stop()
             runCatching { tts?.stop() }
         }
     }

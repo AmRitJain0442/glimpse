@@ -49,6 +49,21 @@ Your next push-to-talk after a question ("Say confirm order") answers that quest
 | M8 | Policy engine, audit log, IntentInput | Sprint 1A | ✅ |
 | M8 | Per-user cost meter, free/Plus/sponsored entitlements (safety never gated), WITC + guardrails | `core/metering/Metering.kt` | ✅ · in memory, no dashboard UI yet |
 
+## Hands-free start, Gemini and the voice
+
+| Feature | Where | Status |
+|---|---|---|
+| Two ways to start, like Siri: **hold volume-down** or **say the wake word** ("Hey Glimpse" by default, any phrase) | `core/voice/wake/*`, `android/a11y/wake/WakeWordAndroid.kt` | ✅ detector and endpointer (tested) · 📱 needs your voice to teach it |
+| Wake word is learned on the phone from 3 recordings of your voice (MFCC + DTW templates). No audio leaves the phone until after the wake word | `WakeWordEnrollment`, `TemplateWakeWordDetector` | ✅ |
+| After the wake word, Glimpse records until you stop talking (0.9 s silence; 4 s with no speech cancels) and runs the same flow as push-to-talk | `UtteranceEndpointer`, `GlimpseServiceController.submitWakeUtterance` | ✅ · 📱 |
+| Wake listening pauses while Glimpse speaks, while the button mic is open, during PIN silence, and when another app takes the mic | `WakeWordService.listenLoop` | 📱 |
+| Speech loop: **Wispr Flow first**, Gemini cleanup next, on-device speech last | `GlimpseApplication` (`ProviderRouterConfig`) | ✅ · 🔑 Wispr key |
+| **Gemini only** through Vertex AI with a service-account key file (or an API key). Only `gemini-*` models can be called; anything else is refused in code | `core/llm/GeminiEndpoint.kt` (`VertexEndpoint`) | ✅ JWT signing tested offline · 🔑 needs a key that isn't revoked |
+| Models (verified live on Vertex AI, 27 Nov 2026): `gemini-3.5-flash-lite` (fast, minimal thinking), `gemini-3.5-flash`, `gemini-2.5-flash-tts` (voice). Speech-to-text without Wispr Flow is Gemini listening to the audio itself | `core/llm/ModelConfig.kt`, `GlimpseApplication` | ✅ |
+| Natural voice: Gemini TTS (default **Sulafat**, warm; 6 voices to choose from), optional **ElevenLabs** voice with your own key, phone voice as the fallback. Adjustable speed (default 1.25×) | `GeminiSpeechSynthesizer.kt`, `CloudVoice.kt`, `CloudVoicePlayer.kt`, `AndroidSpeechOutput.kt` | ✅ · 📱 · 🔑 |
+| If the cloud voice takes more than 6 s or fails, the phone's own voice speaks instead; never silent | `AndroidSpeechOutput.TtsHolder` | ✅ · 📱 |
+| Wake word on the glasses, connected (speech goes to the phone) and on their own (standalone brain) | `glasses/ml2/GlassesWakeWord.kt`, `LinkMessage.WakeUtterance`, `StandaloneBrain.submitWakeUtterance` | ✅ link and brain (tested) · 📱 on ML2 |
+
 ## Interaction, trust and safety (PRD §4, §5, §9)
 
 | Feature | Where | Status |
@@ -111,7 +126,8 @@ Your next push-to-talk after a question ("Say confirm order") answers that quest
 | **Standalone mode** (phone out of range): full voice assistant on the glasses | `core/standalone/StandaloneBrain.kt`, `glasses/ml2/GlassesStandalone.kt` | ✅ voice loop (tested) · 📱 on ML2 |
 | Consent-gated provisioning of keys, contacts and medicines; wiped when turned off | `core/devices/protocol/StandaloneProfile.kt`, `GlassesHub.refreshProvision` | ✅ (tested over sockets) |
 | Errands, payments and messages saved on the glasses and handed back to the phone (asked first; all money gates apply) | `DeferredQueue`, `AssistantDeps.deferToPhone`, `GlassesHub.handBack` | ✅ |
-| Speech without Google services: Wispr Flow or Gemini audio transcription; Gemini voice when no on-device TTS | `core/intent/GeminiAudioTranscriber.kt`, `core/llm/GeminiSpeechSynthesizer.kt` | ✅ · 🔑 verify the Gemini TTS model ID |
+| Speech without Google services: Wispr Flow or Gemini audio transcription; Gemini voice first, the glasses' TTS as the fallback | `core/intent/GeminiAudioTranscriber.kt`, `core/llm/GeminiSpeechSynthesizer.kt` | ✅ · 🔑 |
+| "Hey Glimpse" on the glasses (taught on the glasses; pauses while the talk button or speech is active) | `glasses/ml2/GlassesWakeWord.kt` | ✅ link and brain · 📱 on ML2 |
 | Shared camera pipeline and on-device OCR for phone and glasses | `android/vision/*` | ✅ builds |
 | SOS from glasses without a SIM via an HTTPS relay | `GlassesStandalone` SOS channels | 📱 needs a relay URL |
 | Live view through the glasses | | ⏳ no Live transport (same as the phone) |

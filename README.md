@@ -111,7 +111,7 @@ cd eval && python -m pip install -r requirements.txt
 python -m glimpse_eval validate
 ```
 
-Then, in the app: **Setup**, enable the Glimpse accessibility service, allow the microphone, and add your Gemini API key in **Settings**.
+Then, in the app: **Setup**, enable the Glimpse accessibility service, allow the microphone, and in **Settings → Voice and Gemini** import your Vertex AI key file (or add a Gemini API key). Optionally teach the wake word in **Settings → Wake word** to start Glimpse by voice as well as by holding volume-down.
 
 <h2><picture><source media="(prefers-color-scheme: dark)" srcset="brand/svg/h-repo-dark.svg"><img alt="Repo map" src="brand/svg/h-repo-light.svg" height="60"></picture></h2>
 

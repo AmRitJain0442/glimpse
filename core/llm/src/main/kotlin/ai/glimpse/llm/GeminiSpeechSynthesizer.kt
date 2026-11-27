@@ -28,28 +28,36 @@ class SpeechAudio(val pcm: ByteArray, val sampleRateHz: Int)
 class GeminiSpeechSynthesizer(
     private val apiKeyProvider: () -> String,
     private val modelConfig: ModelConfig = ModelConfig(),
-    private val voiceName: String = "Kore",
+    /** A warm, clear prebuilt Gemini voice; changeable in Settings. */
+    private val voiceName: () -> String = { DEFAULT_VOICE },
     private val http: OkHttpClient = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build(),
     private val json: Json = Json { ignoreUnknownKeys = true },
+    private val endpoint: GeminiEndpoint = ApiKeyEndpoint(apiKeyProvider, modelConfig.baseUrl),
 ) {
+    val isConfigured: Boolean get() = endpoint.isConfigured
+
     suspend fun synthesize(text: String, languageTag: String? = null): SpeechAudio? = withContext(Dispatchers.IO) {
-        val key = apiKeyProvider().trim()
-        if (key.isEmpty() || text.isBlank()) return@withContext null
+        if (!endpoint.isConfigured || text.isBlank()) return@withContext null
+        val (url, headers) = runCatching { endpoint.target(modelConfig.tts, "generateContent") }.getOrNull() ?: return@withContext null
         val body = buildJsonObject {
             putJsonArray("contents") {
-                add(buildJsonObject { putJsonArray("parts") { add(buildJsonObject { put("text", text) }) } })
+                add(buildJsonObject {
+                    put("role", "user")
+                    // Style prompt: clear and warm, a little brisk; screen-reader users listen fast.
+                    putJsonArray("parts") { add(buildJsonObject { put("text", "Say clearly and warmly, at a brisk natural pace: $text") }) }
+                })
             }
             putJsonObject("generationConfig") {
                 putJsonArray("responseModalities") { add(JsonPrimitive("AUDIO")) }
                 putJsonObject("speechConfig") {
                     languageTag?.let { put("languageCode", it) }
-                    putJsonObject("voiceConfig") { putJsonObject("prebuiltVoiceConfig") { put("voiceName", voiceName) } }
+                    putJsonObject("voiceConfig") { putJsonObject("prebuiltVoiceConfig") { put("voiceName", voiceName()) } }
                 }
             }
         }
         val request = Request.Builder()
-            .url("${modelConfig.baseUrl.trimEnd('/')}/models/${modelConfig.tts}:generateContent")
-            .header("x-goog-api-key", key)
+            .url(url)
+            .apply { headers.forEach { (k, v) -> header(k, v) } }
             .post(body.toString().toRequestBody("application/json".toMediaType()))
             .build()
         runCatching {
@@ -57,6 +65,12 @@ class GeminiSpeechSynthesizer(
                 if (!r.isSuccessful) null else parse(r.body.string())
             }
         }.getOrNull()
+    }
+
+    companion object {
+        /** "Sulafat": warm and clear. Others offered in Settings. */
+        const val DEFAULT_VOICE = "Sulafat"
+        val VOICES = listOf("Sulafat" to "Warm", "Achird" to "Friendly", "Iapetus" to "Clear", "Kore" to "Firm", "Aoede" to "Breezy", "Charon" to "Informative")
     }
 
     internal fun parse(body: String): SpeechAudio? {

@@ -91,6 +91,7 @@ class GlimpseAccessibilityService : AccessibilityService() {
 
         audioCapture = AndroidAudioCapture(applicationContext, serviceScope)
         speechOutput = AndroidSpeechOutput.create(applicationContext)
+        speechOutput.setCloudVoice({ deps.cloudVoice() }, { deps.speechSpeed() })
         val volumeAdjuster = AndroidVolumeAdjuster(applicationContext)
         val auditLogger = ScreenSightAuditLogger(deps.auditLog)
 
@@ -179,7 +180,13 @@ class GlimpseAccessibilityService : AccessibilityService() {
             speechProfileTerms = deps::speechProfileTerms,
             snapshotProvider = { captureCurrentSnapshot(focusedSource = null) ?: lastFocusedSnapshot },
             assistantHandler = { invocation -> runAssistant(invocation, llmClient) },
+            log = { msg -> if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) android.util.Log.i("Glimpse", msg) },
         )
+        android.util.Log.i("Glimpse", "service: connected (llm=${deps.hasLlmKey()}, wake=${ai.glimpse.a11y.wake.WakeWordStore.forApp(this).enabled})")
+
+        // "Hey Glimpse": the wake-word listener reaches the controller through this holder.
+        ai.glimpse.a11y.wake.GlimpseControllerHolder.controller = controller
+        if (ai.glimpse.a11y.wake.WakeWordStore.forApp(this).enabled) ai.glimpse.a11y.wake.WakeWordService.start(this)
 
         // AI glasses (Magic Leap 2 and others): eyes, ears, mouth and buttons for the phone.
         glassesHub = runCatching {
@@ -187,6 +194,7 @@ class GlimpseAccessibilityService : AccessibilityService() {
                 applicationContext, serviceScope, controller, speechOutput,
                 AndroidPairingStore(applicationContext, deps.secretCipher),
                 profileProvider = { standaloneProfile() },
+                cloudVoice = { deps.cloudVoice() },
             ).also { it.start() }
         }.getOrNull()
     }
@@ -224,6 +232,7 @@ class GlimpseAccessibilityService : AccessibilityService() {
             enabled = true,
             geminiApiKey = gemini,
             wisprFlowApiKey = wispr,
+            vertexServiceAccountJson = deps.vertexServiceAccountForGlasses().orEmpty(),
             userName = userData.userName,
             trustedContacts = userData.trustedContacts().map { ai.glimpse.devices.protocol.ProfileContact(it.name, it.phoneE164) },
             medicines = userData.prescriptions().map { ai.glimpse.devices.protocol.ProfileMedicine(it.brandName, it.strength) },
@@ -276,6 +285,11 @@ class GlimpseAccessibilityService : AccessibilityService() {
 
     override fun onKeyEvent(event: KeyEvent?): Boolean {
         if (event == null || !::controller.isInitialized) return false
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 &&
+            (event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || event.keyCode == KeyEvent.KEYCODE_VOLUME_UP)
+        ) {
+            android.util.Log.i("Glimpse", "key: ${KeyEvent.keyCodeToString(event.keyCode)} action=${event.action} repeat=${event.repeatCount} ptt=${preferences.isPttEnabled}")
+        }
         if (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP) {
             // Observed but never consumed: protects the volume-key accessibility shortcut.
             return controller.onVolumeUpEvent(
@@ -303,6 +317,8 @@ class GlimpseAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         glassesHub?.stop()
         glassesHub = null
+        ai.glimpse.a11y.wake.GlimpseControllerHolder.controller = null
+        ai.glimpse.a11y.wake.WakeWordService.stop(this)
         if (::controller.isInitialized) {
             controller.shutdown()
         }

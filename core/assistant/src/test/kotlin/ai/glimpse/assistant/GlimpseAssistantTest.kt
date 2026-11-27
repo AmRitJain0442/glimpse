@@ -108,7 +108,11 @@ class GlimpseAssistantTest {
     private val witc = WitcTracker()
     private var plan = Plan.FREE
 
-    private fun assistant(compile: (suspend (String) -> TaskSpec)? = { TaskSpec("grocery.order", ProviderPreference("zepto"), listOf(TaskItem("milk", "Amul Taaza 1 litre", 2))) }) = GlimpseAssistant(
+    private fun assistant(
+        compile: (suspend (String) -> TaskSpec)? = { TaskSpec("grocery.order", ProviderPreference("zepto"), listOf(TaskItem("milk", "Amul Taaza 1 litre", 2))) },
+        answer: (suspend (String) -> String?)? = null,
+        looksLikeErrand: (String) -> Boolean = { it.contains("order", ignoreCase = true) },
+    ) = GlimpseAssistant(
         AssistantDeps(
             compileTask = compile,
             errands = ErrandRunner(PolicyEngine(), ActionRouter(), ExecutorFactory { _, _ -> exec }, SpendLedger(InMemorySpendStore()), null, clockMs = { 0L }),
@@ -128,8 +132,26 @@ class GlimpseAssistantTest {
             registers = { null },
             audit = null,
             today = { today },
+            answer = answer,
+            looksLikeErrand = looksLikeErrand,
         ),
     )
+
+    @Test
+    fun `questions are answered, errands still go through the money pipeline`() = runTest {
+        val asked = mutableListOf<String>()
+        val a = assistant(answer = { q -> asked += q; "It's 11:22 pm." })
+        assertEquals("It's 11:22 pm.", a.handle("What time is it?", null, noScreen, Ports(emptyList())))
+        val ports = Ports(listOf("confirm order"))
+        assertEquals("Order placed with Zepto. ₹136, arriving in 10 minutes.", a.handle("Reorder my usual milk", null, noScreen, ports))
+        assertEquals(listOf("What time is it?"), asked, "an errand never goes to the free-form answerer")
+    }
+
+    @Test
+    fun `a non-money intent gets an answer instead of a refusal`() = runTest {
+        val a = assistant(compile = { TaskSpec("navigation.directions") }, answer = { "Turn left at the gate." }, looksLikeErrand = { true })
+        assertEquals("Turn left at the gate.", a.handle("Book directions home", null, noScreen, Ports(emptyList())))
+    }
 
     private val noScreen = ScreenContext(null, null, false, null)
 

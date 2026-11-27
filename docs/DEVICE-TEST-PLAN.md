@@ -7,7 +7,7 @@ JVM unit tests and `assembleDebug` can't exercise these behaviours. Run this pla
 
 ## Setup
 1. Install the debug APK (`app/build/outputs/apk/debug/app-debug.apk`) with `adb install -r`.
-2. In Glimpse **Settings**, enter a Gemini API key.
+2. In Glimpse **Settings → Voice and Gemini**, tap **Import Vertex AI key file** and pick the service-account `.json` (or enter a Gemini API key). Never commit that file.
 3. Open the Glimpse **Setup** tab and tap **Open Accessibility Settings**. Enable **Glimpse Screen & Voice Assistant**, then press Back.
    - **Expect:** the status updates to "Enabled" without restarting the app.
 4. Grant the microphone permission from Setup.
@@ -70,6 +70,19 @@ Set up first: Settings, then **Safety and errands**: add a trusted contact, two 
 | E12 | "Help" | WhatsApp opens to the trusted contact with a prefilled message describing the task. Banking screens are not described. |
 | E13 | A Zepto "rider is at your gate, OTP 4821" notification | "Raju is at your gate, purple Zepto jacket, OTP 4 8 2 1." Bank OTP notifications are never read. |
 
+## G. Wake word and voice
+| # | Step | Expected |
+|---|---|---|
+| G1 | **Settings → Wake word → Teach**: say the phrase after each of 3 beeps | Each prompt is spoken. If one take differs, Glimpse asks for that one again. Ends with "Learned". |
+| G2 | Turn the wake word on | A notification says "Listening for "Hey Glimpse"". The volume key still works as before. |
+| G3 | With the screen off, say "Hey Glimpse", then "what time is it" | The start earcon plays within about 1 s, then the stop earcon after you finish, then the answer. |
+| G4 | Say "Hey Glimpse" and then nothing | After about 4 s the stop earcon plays. Nothing is sent anywhere. |
+| G5 | ⚠️ 10 minutes of TV or conversation without the phrase | No false wakes (or at most 1; if more, choose **Strict**). |
+| G6 | ⚠️ While the UPI PIN pad is showing, say the phrase | Nothing happens. |
+| G7 | Open a voice recorder or start a call | Glimpse stops listening (the other app has the mic) and resumes afterwards. |
+| G8 | **Voice and Gemini → Play a sample** for each voice provider | Gemini (Sulafat by default) and ElevenLabs (with a key) sound natural. Speed changes apply. With Wi-Fi off, the phone's voice speaks instead. |
+| G9 | Notification **Stop** action | Listening stops and the switch shows off. |
+
 ## F. AI glasses (Magic Leap 2) — see [glasses setup](glasses/GLASSES-SETUP.md)
 Set up first: install both APKs, put both devices on the same network, pair once, and run **Learn my buttons**. Do every step with the **phone in a pocket**.
 
@@ -100,6 +113,7 @@ Turn on "Let my glasses work on their own" on the phone, connect once, then take
 | F17 | ⚠️ Come back in range | The phone asks "…on your glasses, you asked: order my usual milk. Do it now?" "yes" runs the normal errand with read-back, confirm, and the PIN on the phone; "no" drops it. Each request is asked exactly once. |
 | F18 | "Tell me when bus 534 comes" with the glasses alone | Watches with OCR on the glasses; no cloud request. |
 | F19 | ⚠️ Held triple-press with no relay URL set | "SOS could not be sent. Call 112 now." It is never silent. With a relay URL, the relay receives the message. |
+| F21 | On the glasses: **Teach wake word**, then **Wake word on or off** | Spoken prompts and beeps; "Learned". Saying "Hey Glimpse, is the curd expired?" works connected (answer from the phone) and on their own. |
 | F20 | ⚠️ Turn the standalone switch off and reconnect | The glasses say standalone mode is off. Talking alone afterwards says it needs the phone. Keys are gone from the glasses' storage. |
 
 ## Known limits in this build

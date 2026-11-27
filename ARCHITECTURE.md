@@ -71,6 +71,25 @@ KEYCODE_VOLUME_DOWN ─► AccessibilityPreferences.isPttEnabled?
                                                       ─► AuditLog (VOICE_COMMAND; never logs raw audio)
 ```
 
+### 2.1a Wake word (the second way in) and the voice
+
+```text
+WakeWordService (foreground, mic type) ─► AudioRecord 16 kHz + AEC
+   ├─ paused while: Glimpse speaks · button mic open · PIN silence · another app holds the mic
+   └─ TemplateWakeWordDetector (MFCC + DTW vs 3 enrolled templates, on device, nothing uploaded)
+         └─ heard ─► controller.onWakeWordHeard() (same earcon + TalkBack ducking as the button)
+                     ─► UtteranceEndpointer (0.9 s trailing silence, 4 s no-speech timeout, 12 s cap)
+                     ─► controller.submitWakeUtterance(pcm) ─► processAudio() — the exact push-to-talk path
+
+ProviderRouter: Wispr Flow ─► Gemini cleanup ─► on-device       (Wispr Flow at the core)
+GeminiEndpoint: VertexEndpoint (service-account JWT → OAuth token, location global; rejects any non-gemini-* model)
+                or ApiKeyEndpoint
+SpeechOutput:   remote sink (glasses) ─► CloudVoice (Gemini TTS "Sulafat" | ElevenLabs, 6 s timeout, LRU cache)
+                ─► device TTS fallback
+```
+
+On the glasses, `GlassesWakeLoop` runs the same detector. Connected, it sends `LinkMessage.WakeUtterance` (PCM payload) and the phone runs `submitWakeUtterance`. On their own, `StandaloneBrain.submitWakeUtterance` runs it.
+
 ### 2.2 Screen Sight & Privacy Boundary
 ```text
 AccessibilityEvent (TYPE_VIEW_ACCESSIBILITY_FOCUSED / TYPE_WINDOW_STATE_CHANGED)
@@ -217,7 +236,7 @@ glasses buttons ─► GlassesRuntime.onKey ─┬─ phone connected ──► 
                                          └─ phone away + provisioned ──► StandaloneBrain (:core:standalone)
                                                 ├─ PushToTalkStateMachine (same grammar as the phone)
                                                 ├─ ProviderRouter: WisprFlowProvider → GeminiCleanupProvider(GeminiAudioTranscriber)
-                                                ├─ CoordinatedSpeechOutput: glasses TTS → GeminiSpeechSynthesizer → earcon + display
+                                                ├─ CoordinatedSpeechOutput: Gemini voice (CloudVoice) → glasses TTS → earcon + display
                                                 └─ GlimpseAssistant (same code as the phone) with:
                                                      errands = null, deferToPhone = DeferredQueue,
                                                      ports = glasses camera + LookPipeline (:android:vision) + on-device OCR watchers

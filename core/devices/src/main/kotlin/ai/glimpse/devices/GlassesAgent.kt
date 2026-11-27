@@ -90,6 +90,11 @@ class GlassesAgent(
         enqueue(LinkMessage.Trigger(key, down))
     }
 
+    private val wakeSeq = AtomicInteger(0)
+
+    /** Speech after the glasses' own wake word; the phone treats it exactly like push-to-talk. */
+    fun sendWakeUtterance(pcm: ByteArray) = enqueue(LinkMessage.WakeUtterance(wakeSeq.getAndIncrement()), pcm)
+
     private fun enqueue(m: LinkMessage, payload: ByteArray = Envelope.EMPTY) { outbound.trySend(Envelope(m, payload)) }
 
     private suspend fun handle(env: Envelope) {

@@ -17,6 +17,8 @@ class GeminiAudioTranscriber(
     private val models: ModelConfig = ModelConfig(),
 ) : RawTranscriber {
     override suspend fun transcribeRaw(audio: AudioSource, languages: List<String>): String {
+        // Near-silent clips make speech models invent words; there's nothing to hear.
+        if (peakDbfs(audio.pcm16MonoBytes) < SILENCE_DBFS) return ""
         val wav = WavEncoder.pcm16Mono(audio.pcm16MonoBytes, audio.sampleRateHz)
         val response = llm.generateContent(
             LlmRequest(
@@ -26,12 +28,38 @@ class GeminiAudioTranscriber(
                     "Latin letters for Hinglish. Output only the transcript, nothing else. If there is no speech, output nothing.",
                 // Gemini inlineData carries audio the same way it carries images.
                 messages = listOf(
-                    LlmMessage(parts = listOf(LlmPart.Image("audio/wav", Base64.getEncoder().encodeToString(wav)), LlmPart.Text("Transcribe."))),
+                    LlmMessage(parts = listOf(LlmPart.Image("audio/wav", Base64.getEncoder().encodeToString(wav)))),
                 ),
                 temperature = 0.0,
             ),
         )
-        return response.text.trim()
+        return stripEcho(response.text)
+    }
+
+    companion object {
+        const val SILENCE_DBFS = -40.0
+        private val ECHO_ONLY = Regex("""^\W*(transcri(be|ption|pt)|no speech|silence)\W*$""", RegexOption.IGNORE_CASE)
+        private val NON_SPEECH = Regex("""[<\[(]\s*(noise|inaudible|silence|unintelligible|music|laughter|cough|background[^>\])]*)\s*[>\])]""", RegexOption.IGNORE_CASE)
+        private val ECHO_TAIL =Regex("""\s*\b(transcribe|transcription)\b\W*$""", RegexOption.IGNORE_CASE)
+
+        /** Drops the model repeating its own instruction ("Transcribe.") instead of the speech. */
+        fun stripEcho(text: String): String {
+            // Non-speech markers such as "<noise>", "[inaudible]" or "(silence)" are not words.
+            val t = text.trim().removePrefix("Transcript:").replace(NON_SPEECH, " ").trim()
+            if (t.isEmpty() || ECHO_ONLY.matches(t)) return ""
+            return t.replace(ECHO_TAIL, "").trim()
+        }
+
+        fun peakDbfs(pcm: ByteArray): Double {
+            var peak = 1
+            var i = 0
+            while (i + 1 < pcm.size) {
+                val v = kotlin.math.abs(((pcm[i + 1].toInt() shl 8) or (pcm[i].toInt() and 0xff)).toShort().toInt())
+                if (v > peak) peak = v
+                i += 2
+            }
+            return 20 * kotlin.math.log10(peak / 32768.0)
+        }
     }
 }
 
