@@ -1,0 +1,51 @@
+package ai.glimpse.intent
+
+import ai.glimpse.llm.LlmClient
+import ai.glimpse.llm.LlmMessage
+import ai.glimpse.llm.LlmPart
+import ai.glimpse.llm.LlmRequest
+import ai.glimpse.llm.ModelConfig
+import java.util.Base64
+
+/**
+ * Cloud speech-to-text through Gemini audio understanding, for devices with no on-device
+ * recognizer (Magic Leap 2 has no Google services). Feed it to [GeminiCleanupProvider] as the
+ * raw transcriber, so the personal lexicon and cleanup rules still apply.
+ */
+class GeminiAudioTranscriber(
+    private val llm: LlmClient,
+    private val models: ModelConfig = ModelConfig(),
+) : RawTranscriber {
+    override suspend fun transcribeRaw(audio: AudioSource, languages: List<String>): String {
+        val wav = WavEncoder.pcm16Mono(audio.pcm16MonoBytes, audio.sampleRateHz)
+        val response = llm.generateContent(
+            LlmRequest(
+                model = models.flashLite,
+                systemInstruction = "Transcribe the speech exactly as spoken. The speaker may use English, Hindi or Hinglish " +
+                    "(languages: ${languages.joinToString()}). Write Hindi words the way they were spoken: Devanagari for Hindi, " +
+                    "Latin letters for Hinglish. Output only the transcript, nothing else. If there is no speech, output nothing.",
+                // Gemini inlineData carries audio the same way it carries images.
+                messages = listOf(
+                    LlmMessage(parts = listOf(LlmPart.Image("audio/wav", Base64.getEncoder().encodeToString(wav)), LlmPart.Text("Transcribe."))),
+                ),
+                temperature = 0.0,
+            ),
+        )
+        return response.text.trim()
+    }
+}
+
+/** Minimal RIFF/WAVE writer for PCM16 mono. */
+object WavEncoder {
+    fun pcm16Mono(pcm: ByteArray, sampleRateHz: Int): ByteArray {
+        val out = ByteArray(44 + pcm.size)
+        fun str(o: Int, s: String) = s.forEachIndexed { i, c -> out[o + i] = c.code.toByte() }
+        fun le32(o: Int, v: Int) { for (i in 0 until 4) out[o + i] = (v ushr (8 * i)).toByte() }
+        fun le16(o: Int, v: Int) { out[o] = v.toByte(); out[o + 1] = (v ushr 8).toByte() }
+        str(0, "RIFF"); le32(4, 36 + pcm.size); str(8, "WAVE")
+        str(12, "fmt "); le32(16, 16); le16(20, 1); le16(22, 1); le32(24, sampleRateHz); le32(28, sampleRateHz * 2); le16(32, 2); le16(34, 16)
+        str(36, "data"); le32(40, pcm.size)
+        System.arraycopy(pcm, 0, out, 44, pcm.size)
+        return out
+    }
+}

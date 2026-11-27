@@ -70,6 +70,9 @@ interface AssistantPorts : ErrandConversation {
     suspend fun headingDegrees(): Double?
     suspend fun routeEnvironment(): RouteEnvironment
     suspend fun waitMs(ms: Long)
+
+    /** Opens pairing for AI glasses (phone side). Devices without glasses support say so. */
+    suspend fun pairGlasses(): String = "Glasses aren't supported on this device yet."
 }
 
 /** What's on screen when the user spoke. Banking/UPI/OTP screens never leave the device. */
@@ -103,6 +106,12 @@ data class AssistantDeps(
     val audit: AuditLog?,
     val today: () -> LocalDate = LocalDate::now,
     val now: () -> LocalDateTime = LocalDateTime::now,
+    /**
+     * Glasses running without the phone: errands, payments and messages are saved and handed to
+     * the phone when it's back in range (where every money gate still applies). Returns the
+     * spoken acknowledgement. Null on the phone itself.
+     */
+    val deferToPhone: (suspend (utterance: String, reason: String) -> String)? = null,
 )
 
 /**
@@ -146,7 +155,7 @@ class GlimpseAssistant(
             val runner = deps.errands ?: return "Errands aren't set up yet."
             errandOutcome(runner.resume(ports.routeEnvironment(), ports), TaskKind.GROCERY)
         }
-        AssistantRequest.CheckPayment -> checkPayment(screen)
+        AssistantRequest.CheckPayment -> if (screen.root == null) "Payment checks read your phone's screen. Open the payment on your phone and ask there." else checkPayment(screen)
         is AssistantRequest.Look -> look(request, ports)
         is AssistantRequest.LiveView -> when (val q = deps.entitlements.check(Feature.LIVE_SECONDS, 10)) {
             is QuotaDecision.Exhausted -> q.spoken
@@ -182,6 +191,7 @@ class GlimpseAssistant(
         is AssistantRequest.Wardrobe -> deps.wardrobe.goesWith(request.query.substringAfter("with").trim().removePrefix("my ").ifBlank { request.query })
         AssistantRequest.QuotaQuery -> deps.entitlements.remaining(Feature.AGENT_TASK)?.let { "$it errands left this month." } ?: "Your plan has unlimited errands."
         AssistantRequest.CostQuery -> deps.costMeter.dashboard()
+        AssistantRequest.PairGlasses -> ports.pairGlasses()
         is AssistantRequest.Freeform -> freeform(utterance, heard, screen, ports)
     }
 
@@ -205,7 +215,10 @@ class GlimpseAssistant(
             HelpContext(lastActivity, lastAiGuess, screen.summaryForHelper.takeUnless { screen.isSensitive }, screen.isSensitive),
         )
         deps.witc.record(TaskEvent(deps.today(), TaskKind.OTHER, TaskResult.HUMAN_HELPED))
-        return if (ports.openLink(req.deepLink)) req.spoken else "I couldn't open WhatsApp. Call ${contact.name} directly."
+        if (ports.openLink(req.deepLink)) return req.spoken
+        return if (deps.deferToPhone != null) {
+            "I can't call anyone from the glasses alone. For an emergency, say SOS. Otherwise I'll connect you to ${contact.name} when your phone is back."
+        } else "I couldn't open WhatsApp. Call ${contact.name} directly."
     }
 
     private fun checkPayment(screen: ScreenContext): String {
@@ -248,9 +261,15 @@ class GlimpseAssistant(
 
     private suspend fun freeform(utterance: String, heard: SpeechReadback?, screen: ScreenContext, ports: AssistantPorts): String {
         val route = composeRouter.route(utterance, screen.focusedField)
-        if (route.mode == SpeakMode.COMPOSE) return compose(route.text, route.recipient, route.announcement, screen, ports)
+        val defer = deps.deferToPhone
+        if (route.mode == SpeakMode.COMPOSE) {
+            if (defer != null && screen.focusedField == null) return defer(utterance, "sending a message")
+            return compose(route.text, route.recipient, route.announcement, screen, ports)
+        }
 
-        val compile = deps.compileTask ?: return "To run errands, add your Gemini key in Glimpse settings. Screen Sight and payment checks work without it."
+        val compile = deps.compileTask
+            ?: return defer?.invoke(utterance, "that errand")
+                ?: "To run errands, add your Gemini key in Glimpse settings. Screen Sight and payment checks work without it."
         ports.say(route.announcement)
         val spec = try {
             compile(utterance)
@@ -265,7 +284,9 @@ class GlimpseAssistant(
             return "I understood that as ${ai.glimpse.policy.SpokenCopy.describeIntent(intent).lowercase()}. I can't do that one by myself yet; say help to call someone."
         }
 
-        val runner = deps.errands ?: return "Errands aren't set up yet."
+        val runner = deps.errands
+            ?: return defer?.invoke(utterance, if (intent == Intent.BILL_PAY) "paying a bill" else "ordering")
+                ?: "Errands aren't set up yet."
         when (val q = deps.entitlements.check(Feature.AGENT_TASK)) {
             is QuotaDecision.Exhausted -> return q.spoken
             is QuotaDecision.Allowed -> Unit

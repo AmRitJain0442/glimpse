@@ -95,6 +95,10 @@ class GlimpseApplication : Application(), GlimpseA11yDependenciesProvider {
 
         override fun hasLlmKey(): Boolean = currentSettings.hasGeminiKey
 
+        override fun apiKeysForGlasses(): Pair<String, String> = currentSettings.geminiApiKey to currentSettings.wisprFlowApiKey
+
+        override val secretCipher: ai.glimpse.audit.AuditCipher = KeystoreAesGcmCipher
+
         override fun createLlmClient(): LlmClient = GeminiRestClient(
             apiKeyProvider = { currentSettings.geminiApiKey },
             modelConfig = modelConfig,

@@ -51,8 +51,10 @@ class GlimpseServiceControllerTest {
     ) : AudioCapture {
         override var isCapturing: Boolean = false
         var cancelCount = 0
+        var starts = 0
 
         override fun startCapture(config: AudioCaptureConfig): Boolean {
+            starts++
             if (!allowStart) return false
             isCapturing = true
             return true
@@ -352,5 +354,80 @@ class GlimpseServiceControllerTest {
         controller.onVolumeDownEvent(isDown = false, isUp = true, repeatCount = 0, eventTimeMs = 5_450L)
 
         assertTrue(tts.stopCount >= 1)
+    }
+
+    @Test
+    fun `glasses talk button uses the glasses mic and never changes phone volume`() = runTest {
+        val received = mutableListOf<AssistantInvocation>()
+        val (controller, _, volume) = buildController(this, transcript = "order my usual milk", assistantHandler = { received += it })
+        val glassesMic = FakeAudioCapture()
+        controller.glassesAudioCapture = glassesMic
+
+        controller.onGlassesTrigger(ai.glimpse.devices.TriggerKey.SPEAK, true, 1_000L)
+        advanceTimeBy(100L)
+        controller.onGlassesTrigger(ai.glimpse.devices.TriggerKey.SPEAK, false, 1_100L)
+        assertEquals(0, volume.adjustCount, "a short glasses press must not lower the phone volume")
+
+        controller.onGlassesTrigger(ai.glimpse.devices.TriggerKey.SPEAK, true, 5_000L)
+        advanceTimeBy(450L)
+        controller.onGlassesTrigger(ai.glimpse.devices.TriggerKey.SPEAK, false, 5_450L)
+        advanceUntilIdle()
+        assertEquals(1, glassesMic.starts)
+        assertEquals(listOf("order my usual milk"), received.map { it.utterance })
+
+        // The phone's own key switches capture back to the phone mic.
+        holdAndSpeak(controller, 9_000L)
+        advanceUntilIdle()
+        assertEquals(1, glassesMic.starts)
+    }
+
+    @Test
+    fun `glasses look tap is a snapshot and double tap is live view`() = runTest {
+        val received = mutableListOf<String>()
+        val (controller, _, _) = buildController(this, assistantHandler = { received += it.utterance })
+        controller.onGlassesTrigger(ai.glimpse.devices.TriggerKey.LOOK, true, 1_000L)
+        controller.onGlassesTrigger(ai.glimpse.devices.TriggerKey.LOOK, false, 1_050L)
+        advanceTimeBy(500L)
+        advanceUntilIdle()
+        assertEquals(listOf("look"), received)
+
+        controller.onGlassesTrigger(ai.glimpse.devices.TriggerKey.LOOK, false, 3_000L)
+        controller.onGlassesTrigger(ai.glimpse.devices.TriggerKey.LOOK, false, 3_200L)
+        advanceUntilIdle()
+        assertEquals(listOf("look", "live view"), received)
+    }
+
+    @Test
+    fun `PIN silence is forwarded so the glasses go quiet too`() = runTest {
+        val (controller, _, _) = buildController(this)
+        val events = mutableListOf<Boolean>()
+        controller.pinSilenceListener = { events += it }
+        controller.setPinSilence(true)
+        controller.setPinSilence(false)
+        assertEquals(listOf(true, false), events)
+    }
+
+    @Test
+    fun `held triple press on volume-down really sends SOS through the assistant`() = runTest {
+        val received = mutableListOf<String>()
+        val (controller, _, _) = buildController(this, assistantHandler = { received += it.utterance })
+        controller.onVolumeDownEvent(true, false, 0, 1_000L); controller.onVolumeDownEvent(false, true, 0, 1_050L)
+        controller.onVolumeDownEvent(true, false, 0, 1_150L); controller.onVolumeDownEvent(false, true, 0, 1_200L)
+        controller.onVolumeDownEvent(true, false, 0, 1_300L)
+        advanceTimeBy(1_700L)
+        advanceUntilIdle()
+        assertEquals(listOf("sos"), received)
+    }
+
+    @Test
+    fun `a triple press released early is only a hush, never SOS`() = runTest {
+        val received = mutableListOf<String>()
+        val (controller, _, _) = buildController(this, assistantHandler = { received += it.utterance })
+        controller.onVolumeDownEvent(true, false, 0, 1_000L); controller.onVolumeDownEvent(false, true, 0, 1_050L)
+        controller.onVolumeDownEvent(true, false, 0, 1_150L); controller.onVolumeDownEvent(false, true, 0, 1_200L)
+        controller.onVolumeDownEvent(true, false, 0, 1_300L); controller.onVolumeDownEvent(false, true, 0, 1_400L)
+        advanceTimeBy(3_000L)
+        advanceUntilIdle()
+        assertTrue(received.isEmpty())
     }
 }

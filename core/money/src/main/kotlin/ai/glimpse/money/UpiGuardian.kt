@@ -33,7 +33,7 @@ object UpiQrParser {
             val key = pair.substringBefore('=').lowercase()
             val value = pair.substringAfter('=', missingDelimiterValue = "")
             if (key.isEmpty()) null else key to runCatching {
-                URLDecoder.decode(value, StandardCharsets.UTF_8)
+                URLDecoder.decode(value, "UTF-8")
             }.getOrDefault(value)
         }.toMap()
         val vpa = params["pa"]?.trim()?.takeIf { it.contains('@') } ?: return null

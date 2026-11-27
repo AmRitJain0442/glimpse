@@ -4,6 +4,7 @@ import ai.glimpse.voice.AudioFocusController
 import ai.glimpse.voice.AudioFocusMode
 import ai.glimpse.voice.CoordinatedSpeechOutput
 import ai.glimpse.voice.EarconPlayer
+import ai.glimpse.voice.Earcon
 import ai.glimpse.voice.SpeechOutput
 import ai.glimpse.voice.TtsEngine
 import android.content.Context
@@ -80,6 +81,31 @@ class AndroidAudioFocusController(
 }
 
 /**
+ * Speech and earcons on another device the user is wearing (glasses). When [isActive] the
+ * phone stays silent and the remote device speaks; completion comes back through
+ * [AndroidSpeechOutput.onRemoteUtteranceFinished].
+ */
+interface RemoteSpeechSink {
+    val isActive: Boolean
+    fun speak(utteranceId: String, text: String, languageTag: String?): Boolean
+    fun stop()
+    fun playEarcon(earcon: Earcon): Boolean
+}
+
+/** Plays earcons on the remote sink when one is active, else locally. */
+private class RoutingEarconPlayer(private val local: EarconPlayer) : EarconPlayer {
+    @Volatile var remote: RemoteSpeechSink? = null
+    override fun play(earcon: Earcon) {
+        val r = remote?.takeIf { it.isActive }
+        if (r == null || !r.playEarcon(earcon)) local.play(earcon)
+    }
+    override fun stop() {
+        local.stop()
+        remote?.takeIf { it.isActive }?.stop()
+    }
+}
+
+/**
  * Android `TextToSpeech` + `AudioManager` TalkBack-safe single speech channel.
  */
 class AndroidSpeechOutput private constructor(
@@ -87,7 +113,17 @@ class AndroidSpeechOutput private constructor(
     private val earconPlayer: EarconPlayer,
     private val coordinator: CoordinatedSpeechOutput,
     private val ttsHolder: TtsHolder,
+    private val routingEarcons: RoutingEarconPlayer,
 ) : SpeechOutput by coordinator {
+
+    /** Route speech and earcons to glasses (or back to the phone with null). */
+    fun setRemoteSink(sink: RemoteSpeechSink?) {
+        coordinator.stop()
+        ttsHolder.remote = sink
+        routingEarcons.remote = sink
+    }
+
+    fun onRemoteUtteranceFinished(utteranceId: String) = coordinator.onUtteranceFinished(utteranceId)
 
     private class TtsHolder : TtsEngine {
         @Volatile
@@ -95,8 +131,13 @@ class AndroidSpeechOutput private constructor(
         @Volatile
         var ready: Boolean = false
         var onFinished: ((String) -> Unit)? = null
+        @Volatile
+        var remote: RemoteSpeechSink? = null
 
         override fun speak(utteranceId: String, text: String, languageTag: String?) {
+            remote?.takeIf { it.isActive }?.let { sink ->
+                if (sink.speak(utteranceId, text, languageTag)) return
+            }
             val engine = tts
             if (!ready || engine == null) {
                 onFinished?.invoke(utteranceId)
@@ -112,6 +153,7 @@ class AndroidSpeechOutput private constructor(
         }
 
         override fun stop() {
+            remote?.takeIf { it.isActive }?.stop()
             runCatching { tts?.stop() }
         }
     }
@@ -133,10 +175,11 @@ class AndroidSpeechOutput private constructor(
             val appContext = context.applicationContext
             val focus = AndroidAudioFocusController(appContext)
             val holder = TtsHolder()
+            val routing = RoutingEarconPlayer(earconPlayer)
             val coordinator = CoordinatedSpeechOutput(
                 ttsEngine = holder,
                 audioFocus = focus,
-                earconPlayer = earconPlayer,
+                earconPlayer = routing,
             )
             holder.onFinished = { id -> coordinator.onUtteranceFinished(id) }
 
@@ -194,6 +237,7 @@ class AndroidSpeechOutput private constructor(
                 earconPlayer = earconPlayer,
                 coordinator = coordinator,
                 ttsHolder = holder,
+                routingEarcons = routing,
             )
         }
     }

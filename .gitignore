@@ -40,3 +40,6 @@ ehthumbs.db
 docs/tools/assets/prd.html
 # Office lock files
 ~$*
+
+# JVM heap dumps from out-of-memory build daemons
+*.hprof

@@ -58,6 +58,8 @@ data class CurrentScreenSnapshot(
  * volume-down push-to-talk, TalkBack-safe speech, command routing, FocusHealer,
  * ScreenSummaryEngine, NodeFinder, and encrypted audit logging.
  */
+private const val DOUBLE_TAP_MS = 400L
+
 class GlimpseServiceController(
     private val scope: CoroutineScope,
     private val isPttEnabled: () -> Boolean,
@@ -86,6 +88,20 @@ class GlimpseServiceController(
     private var assistantJob: Job? = null
     private var pendingReply: CompletableDeferred<String?>? = null
 
+    /** Which device's button opened the mic: speech is captured from that device. */
+    private enum class InputDevice { PHONE, GLASSES }
+    @Volatile private var activeInput = InputDevice.PHONE
+    private var captureInUse: AudioCapture = audioCapture
+    private var lookJob: Job? = null
+    private var lastLookUpMs = Long.MIN_VALUE / 2
+    @Volatile private var lastPttEventMs = 0L
+
+    /** Set while glasses are connected; their mic is used when their button is pressed. */
+    @Volatile var glassesAudioCapture: AudioCapture? = null
+
+    /** Notified on every PIN-silence change so connected glasses go silent too (PRD §9.3). */
+    @Volatile var pinSilenceListener: ((Boolean) -> Unit)? = null
+
     /**
      * PRD §9.3: while the user enters their UPI PIN, Glimpse says nothing and watches nothing.
      */
@@ -95,6 +111,7 @@ class GlimpseServiceController(
 
     fun setPinSilence(on: Boolean) {
         isPinSilence = on
+        runCatching { pinSilenceListener?.invoke(on) }
         if (on) focusHealer.onFocusCleared()
     }
 
@@ -139,8 +156,8 @@ class GlimpseServiceController(
                 timeoutJob = null
                 pttStateMachine.reset()
             }
-            if (audioCapture.isCapturing) {
-                audioCapture.cancelCapture()
+            if (captureInUse.isCapturing) {
+                cancelAllCapture()
                 speechOutput.onMicClosed()
             }
         } else if (isUp) {
@@ -158,6 +175,8 @@ class GlimpseServiceController(
         if (!isPttEnabled() || volumeUpHeld) {
             return false
         }
+        if (isDown && repeatCount == 0) activeInput = InputDevice.PHONE
+        if (repeatCount == 0) lastPttEventMs = eventTimeMs
         if (isDown) {
             if (repeatCount > 0) {
                 return true
@@ -216,9 +235,66 @@ class GlimpseServiceController(
         activeVoiceCommandJob = null
         cancelAssistant()
         focusHealer.onFocusCleared()
-        audioCapture.cancelCapture()
+        cancelAllCapture()
         speechOutput.onMicClosed()
         speechOutput.stop()
+    }
+
+    /** Runs one utterance through the assistant and returns when it has finished. */
+    suspend fun runAssistantAndWait(invocation: AssistantInvocation) {
+        launchAssistant(invocation)
+        assistantJob?.join()
+    }
+
+    private fun cancelAllCapture() {
+        audioCapture.cancelCapture()
+        glassesAudioCapture?.cancelCapture()
+    }
+
+    /**
+     * A button on connected glasses. SPEAK follows exactly the volume-down grammar (hold to
+     * talk, triple-press hush, held triple-press SOS); LOOK tap takes a snapshot, double-tap
+     * opens Live view; HUSH stops everything. [atMs] is the phone's own uptime clock.
+     */
+    fun onGlassesTrigger(key: ai.glimpse.devices.TriggerKey, down: Boolean, atMs: Long) {
+        when (key) {
+            ai.glimpse.devices.TriggerKey.SPEAK -> {
+                if (down) activeInput = InputDevice.GLASSES
+                lastPttEventMs = atMs
+                val actions = synchronized(stateLock) {
+                    if (down) {
+                        val res = pttStateMachine.onKeyDown(nowMs = atMs, isSpeaking = speechOutput.isSpeaking)
+                        scheduleNextTimeoutLocked(atMs)
+                        res
+                    } else {
+                        timeoutJob?.cancel()
+                        timeoutJob = null
+                        pttStateMachine.onKeyUp(nowMs = atMs)
+                    }
+                }
+                handlePttActions(actions)
+            }
+            ai.glimpse.devices.TriggerKey.LOOK -> {
+                if (down) {
+                    if (speechOutput.isSpeaking) speechOutput.stop()
+                    return
+                }
+                if (assistantHandler == null) return
+                if (atMs - lastLookUpMs <= DOUBLE_TAP_MS) {
+                    lookJob?.cancel()
+                    lastLookUpMs = Long.MIN_VALUE / 2
+                    launchAssistant(AssistantInvocation("live view", null, snapshotProvider(), isSensitiveScreen = false))
+                } else {
+                    lastLookUpMs = atMs
+                    lookJob?.cancel()
+                    lookJob = scope.launch {
+                        delay(DOUBLE_TAP_MS)
+                        launchAssistant(AssistantInvocation("look", null, snapshotProvider(), isSensitiveScreen = false))
+                    }
+                }
+            }
+            ai.glimpse.devices.TriggerKey.HUSH -> if (down) hushEverything()
+        }
     }
 
     private fun cancelAssistant() {
@@ -266,7 +342,8 @@ class GlimpseServiceController(
                     speechOutput.stop()
                 }
                 PttAction.AdjustVolumeDown -> {
-                    volumeAdjuster.adjustVolumeDown()
+                    // A short press on the glasses must never change the phone's volume.
+                    if (activeInput == InputDevice.PHONE) volumeAdjuster.adjustVolumeDown()
                 }
                 PttAction.StartListening -> {
                     startListeningFlow()
@@ -276,6 +353,8 @@ class GlimpseServiceController(
                 }
                 PttAction.HushStopEverything -> {
                     hushEverything()
+                    // The hush must not cancel the held-triple-press SOS timer armed by the same press.
+                    synchronized(stateLock) { scheduleNextTimeoutLocked(lastPttEventMs) }
                 }
                 PttAction.TriggerSos -> {
                     if (assistantHandler != null) {
@@ -290,7 +369,8 @@ class GlimpseServiceController(
     private fun startListeningFlow() {
         speechOutput.playEarcon(Earcon.LISTENING_START)
         speechOutput.onMicOpened()
-        val started = audioCapture.startCapture(AudioCaptureConfig())
+        captureInUse = if (activeInput == InputDevice.GLASSES) glassesAudioCapture ?: audioCapture else audioCapture
+        val started = captureInUse.startCapture(AudioCaptureConfig())
         if (!started) {
             synchronized(stateLock) {
                 timeoutJob?.cancel()
@@ -308,7 +388,7 @@ class GlimpseServiceController(
         activeVoiceCommandJob?.cancel()
         activeVoiceCommandJob = scope.launch {
             val audio = try {
-                audioCapture.stopCapture()
+                captureInUse.stopCapture()
             } finally {
                 speechOutput.onMicClosed()
             }
@@ -505,7 +585,7 @@ class GlimpseServiceController(
         activeVoiceCommandJob = null
         cancelAssistant()
         focusHealer.onFocusCleared()
-        audioCapture.cancelCapture()
+        cancelAllCapture()
         speechOutput.onMicClosed()
         speechOutput.stop()
         speechOutput.playEarcon(Earcon.LISTENING_STOP)

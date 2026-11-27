@@ -1,4 +1,4 @@
-package ai.glimpse.a11y.look
+package ai.glimpse.vision
 
 import ai.glimpse.common.ConfidenceLevel
 import ai.glimpse.llm.LlmClient
@@ -61,7 +61,7 @@ class LookPipeline(
     @Volatile var lastDetail: String? = null
         private set
 
-    suspend fun answer(kind: PerceptionQueryKind, question: String, capture: LookCapture): String {
+    suspend fun answer(kind: PerceptionQueryKind, question: String, jpeg: ByteArray): String {
         val route = router.route(kind)
         if (!router.isAllowed(route)) return "I don't judge traffic signals. Please use your cane and ask someone nearby."
         when (kind) {
@@ -71,7 +71,7 @@ class LookPipeline(
                 return "I can't promise something isn't there. Ask what's in front of you and I'll say what I do see."
             else -> Unit
         }
-        val prepared = withContext(Dispatchers.Default) { prepare(capture.jpeg, aboutPeople(question)) }
+        val prepared = withContext(Dispatchers.Default) { prepare(jpeg, aboutPeople(question)) }
             ?: return "I couldn't read that photo. Try again."
         if (prepared.quality.brightness < 0.12f) return "It's too dark to see. Move toward the light and try again."
 

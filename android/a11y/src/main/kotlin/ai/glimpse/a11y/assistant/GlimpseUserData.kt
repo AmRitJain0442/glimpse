@@ -45,6 +45,20 @@ class GlimpseUserData(context: Context) {
         get() = prefs.getBoolean(KEY_OBJECTS, false)
         set(v) = prefs.edit().putBoolean(KEY_OBJECTS, v).apply()
 
+    /**
+     * "Let my glasses work on their own": copies the Gemini/Wispr keys, trusted contacts and
+     * medicines to paired glasses over the encrypted link. Off by default; turning it off wipes
+     * them from the glasses at the next connection.
+     */
+    var glassesStandaloneAllowed: Boolean
+        get() = prefs.getBoolean(KEY_GLASSES_STANDALONE, false)
+        set(v) = prefs.edit().putBoolean(KEY_GLASSES_STANDALONE, v).apply()
+
+    /** Optional HTTPS relay for SOS from glasses that have no SIM card. */
+    var sosWebhookUrl: String
+        get() = prefs.getString(KEY_SOS_WEBHOOK, "").orEmpty()
+        set(v) = prefs.edit().putString(KEY_SOS_WEBHOOK, v.trim()).apply()
+
     var plan: Plan
         get() = runCatching { Plan.valueOf(prefs.getString(KEY_PLAN, Plan.FREE.name)!!) }.getOrDefault(Plan.FREE)
         set(v) = prefs.edit().putString(KEY_PLAN, v.name).apply()
@@ -60,6 +74,8 @@ class GlimpseUserData(context: Context) {
         private const val KEY_DRIVE = "drive_apps"
         private const val KEY_OBJECTS = "object_memory"
         private const val KEY_PLAN = "plan"
+        private const val KEY_GLASSES_STANDALONE = "glasses_standalone"
+        private const val KEY_SOS_WEBHOOK = "sos_webhook"
 
         private val PHONE = Regex("""\+?\d[\d\s-]{8,}\d""")
         private val MED = Regex("""^(.*?)\s*(\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|iu|%))?$""", RegexOption.IGNORE_CASE)

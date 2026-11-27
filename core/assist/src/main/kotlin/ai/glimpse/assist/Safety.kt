@@ -99,7 +99,7 @@ class HumanFallback(private val clockMs: () -> Long = System::currentTimeMillis)
             append("Can you video call me?")
         }
         val digits = contact.phoneE164.filter { it.isDigit() }
-        val link = "https://wa.me/$digits?text=" + URLEncoder.encode(msg, StandardCharsets.UTF_8).replace("+", "%20")
+        val link = "https://wa.me/$digits?text=" + URLEncoder.encode(msg, "UTF-8").replace("+", "%20")
         return HelpRequest(contact, link, msg, "Opening WhatsApp to ${contact.name}. Tap video call when it opens.", clockMs())
     }
 

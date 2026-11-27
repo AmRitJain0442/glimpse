@@ -284,3 +284,15 @@ class PerceptionSafetyTest {
         assertEquals("Meme: cat sitting in a lunchbox.", triage.render(TriageModelOutput(ImageCategory.MEME, "cat sitting in a lunchbox today")))
     }
 }
+
+class HeadMountedFramingTest {
+    @Test
+    fun `glasses guidance talks about the head, not the phone`() {
+        val fa = FramingAssistant(phrasing = FramingPhrasing.HEAD_MOUNTED)
+        val q = FrameQuality(0.9f, 0.5f)
+        assertEquals("Turn your head left.", fa.onFrame(BoundingBox(0.05f, 0.3f, 0.35f, 0.7f), q).instruction)
+        assertEquals("Look up a little.", fa.onFrame(BoundingBox(0.3f, 0.0f, 0.7f, 0.5f), q).instruction)
+        assertEquals("Keep your head still.", fa.onFrame(BoundingBox(0.25f, 0.25f, 0.75f, 0.75f), q).instruction)
+        assertEquals("I can't see it. Turn your head slowly.", FramingAssistant(phrasing = FramingPhrasing.HEAD_MOUNTED).onFrame(null, q).instruction)
+    }
+}

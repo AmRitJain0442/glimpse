@@ -31,6 +31,7 @@ sealed interface AssistantRequest {
     data object DosageQuestion : AssistantRequest
     data object QuotaQuery : AssistantRequest
     data object CostQuery : AssistantRequest
+    data object PairGlasses : AssistantRequest
 
     /** Everything else: compose or a compiled errand. */
     data class Freeform(val utterance: String) : AssistantRequest
@@ -58,6 +59,8 @@ class AssistantGrammar(private val perception: PerceptionRouter = PerceptionRout
         if (eq("what did i just do", "what did i do", "maine kya kiya", "मैंने क्या किया", "what happened")) return AssistantRequest.WhatDidIJustDo
         if (eq("undo", "undo that", "wapas karo", "वापस करो", "undo it")) return AssistantRequest.Undo
         if (eq("resume", "continue", "try again", "phir se try karo")) return AssistantRequest.Resume
+
+        if (eq("pair my glasses", "pair glasses", "connect my glasses", "pair the glasses", "glasses pair karo", "chashma connect karo")) return AssistantRequest.PairGlasses
 
         if (eq("check this payment", "is this payee right", "check the payee", "verify payment", "payment check karo", "kya ye sahi hai")) return AssistantRequest.CheckPayment
 

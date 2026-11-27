@@ -151,6 +151,9 @@ class GlimpseAssistantTest {
         assertEquals(PerceptionQueryKind.CURRENCY, (g.parse("which note is this") as AssistantRequest.Look).kind)
         assertInstanceOf(AssistantRequest.Freeform::class.java, g.parse("Reorder my usual milk and bread"))
         assertInstanceOf(AssistantRequest.Freeform::class.java, g.parse("Mummy ko bolo ki main 8 baje aaunga"))
+        assertEquals(AssistantRequest.PairGlasses, g.parse("pair my glasses"))
+        assertEquals(PerceptionQueryKind.SCENE, (g.parse("look") as AssistantRequest.Look).kind)
+        assertEquals(AssistantRequest.LiveView(null), g.parse("live view"))
     }
 
     @Test
@@ -238,5 +241,71 @@ class GlimpseAssistantTest {
     fun `never types on sensitive screens`() = runTest {
         val upi = ScreenContext("com.phonepe.app", null, true, FocusedField("PhonePe", true, "Note"))
         assertEquals("I don't type on payment or password screens.", assistant().handle("write hello", null, upi, Ports()))
+    }
+}
+
+class StandaloneAssistantTest {
+    @Test
+    fun `on the glasses alone, errands and messages are saved for the phone`() = runTest {
+        val saved = mutableListOf<Pair<String, String>>()
+        val today = LocalDate.of(2026, 11, 27)
+        val assistant = GlimpseAssistant(
+            AssistantDeps(
+                compileTask = { TaskSpec("grocery.order", items = listOf(TaskItem("milk"))) },
+                errands = null,
+                journal = UndoJournal({ 0L }),
+                entitlements = Entitlements({ Plan.FREE }, { today }),
+                witc = WitcTracker(),
+                costMeter = CostMeter(clockDate = { today }),
+                preferences = PreferenceLearner(),
+                lifeLog = LifeLog(),
+                spots = SpotMemory(),
+                objects = ObjectMemory { false },
+                wardrobe = WardrobeMemory(),
+                sos = SosController({ emptyList() }, object : SosChannels {
+                    override suspend fun location() = null
+                    override suspend fun recordClip(ms: Long) = null
+                    override suspend fun hasData() = true
+                    override suspend fun sendSms(toE164: String, text: String) = false
+                    override suspend fun sendData(toE164: String, text: String, clipRef: String?) = false
+                    override suspend fun batteryPercent() = null
+                }),
+                humanFallback = HumanFallback { 0L },
+                trustedContacts = { listOf(TrustedContact("Mummy", "+919810000000")) },
+                statement = { null },
+                registers = { null },
+                audit = null,
+                today = { today },
+                deferToPhone = { u, why -> saved += u to why; "Saved for your phone: $why." },
+            ),
+        )
+        val glasses = ScreenContext(null, null, false, null)
+        assertEquals("Saved for your phone: ordering.", assistant.handle("Order my usual milk", null, glasses, StandalonePorts()))
+        assertEquals("Saved for your phone: sending a message.", assistant.handle("Tell Priya I'll be late", null, glasses, StandalonePorts()))
+        assertEquals(listOf("Order my usual milk" to "ordering", "Tell Priya I'll be late" to "sending a message"), saved)
+        // Still fully local: perception, life-log, change, dosage refusal.
+        assertEquals("You should get ₹180 back.", assistant.handle("I gave 500 for 320, how much change?", null, glasses, StandalonePorts()))
+        assertTrue(assistant.handle("help", null, glasses, StandalonePorts()).startsWith("I can't call anyone from the glasses alone"))
+        assertTrue(assistant.handle("check this payment", null, glasses, StandalonePorts()).contains("phone"))
+    }
+
+    private class StandalonePorts : AssistantPorts {
+        override suspend fun say(text: String) {}
+        override suspend fun earcon(earcon: AgentEarcon) {}
+        override suspend fun ask(prompt: String, timeoutMs: Long): String? = null
+        override suspend fun enterPinSilence(announcement: String) {}
+        override suspend fun exitPinSilence() {}
+        override suspend fun launchUpiIntent(uri: String) = false
+        override suspend fun look(kind: PerceptionQueryKind, question: String) = "Curd."
+        override suspend fun startLive(question: String?) = "No live."
+        override suspend fun armWatcher(target: WatchTarget): String? = null
+        override suspend fun disarmWatchers() {}
+        override suspend fun insertIntoFocusedField(text: String) = false
+        override suspend fun pressSend() = false
+        override suspend fun openLink(url: String) = false
+        override suspend fun currentLocation(): GeoFix? = null
+        override suspend fun headingDegrees(): Double? = null
+        override suspend fun routeEnvironment() = RouteEnvironment()
+        override suspend fun waitMs(ms: Long) {}
     }
 }

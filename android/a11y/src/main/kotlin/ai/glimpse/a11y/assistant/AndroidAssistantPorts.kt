@@ -2,7 +2,7 @@ package ai.glimpse.a11y.assistant
 
 import ai.glimpse.a11y.GlimpseServiceController
 import ai.glimpse.a11y.look.LookCoordinator
-import ai.glimpse.a11y.look.LookPipeline
+import ai.glimpse.vision.LookPipeline
 import ai.glimpse.agent.AgentEarcon
 import ai.glimpse.agent.ProviderRegistry
 import ai.glimpse.agent.RouteEnvironment
@@ -30,17 +30,20 @@ class AndroidAssistantPorts(
     private val controller: GlimpseServiceController,
     private val speech: SpeechOutput,
     private val driver: AccessibilityUiDriver,
-    private val look: LookPipeline?,
+    private val look: ai.glimpse.vision.LookPipeline?,
     private val userData: GlimpseUserData,
     /** Provider ids whose official API / MCP connection is configured. */
     private val connectedApis: () -> Set<String>,
+    /** Connected AI glasses, if any: then they are the camera and the compass. */
+    private val glasses: ai.glimpse.a11y.glasses.GlassesHub? = null,
 ) : AssistantPorts {
 
     override suspend fun say(text: String) = speech.speak(text, priority = SpeechPriority.ANSWER)
 
     override suspend fun earcon(earcon: AgentEarcon) = speech.playEarcon(
         when (earcon) {
-            AgentEarcon.WORKING, AgentEarcon.AGENT_DRIVING -> Earcon.WORKING
+            AgentEarcon.WORKING -> Earcon.WORKING
+            AgentEarcon.AGENT_DRIVING -> Earcon.AGENT_DRIVING
             AgentEarcon.SURE, AgentEarcon.DONE -> Earcon.SURE
             AgentEarcon.PROBABLY -> Earcon.PROBABLY
             AgentEarcon.CANT_TELL -> Earcon.CANT_TELL
@@ -61,18 +64,27 @@ class AndroidAssistantPorts(
 
     override suspend fun look(kind: PerceptionQueryKind, question: String): String {
         val pipeline = look ?: return "Looking needs your Gemini key in Glimpse settings for now."
-        speech.playEarcon(Earcon.WORKING)
+        // Glasses first: no aiming needed. Their shutter cue plays on the glasses themselves.
+        val hub = glasses
+        if (hub != null && hub.hasCamera) {
+            val frame = hub.captureStill()
+            if (frame != null) return pipeline.answer(kind, question, frame.jpeg)
+            say("The glasses camera didn't answer, so I'm using your phone.")
+        }
+        speech.playEarcon(Earcon.SHUTTER)
         val capture = LookCoordinator.capture(context) ?: return "I couldn't use the camera. Check that Glimpse has camera permission."
-        return pipeline.answer(kind, question, capture)
+        return pipeline.answer(kind, question, capture.jpeg)
     }
 
     override suspend fun startLive(question: String?): String =
         "Live view isn't in this build yet. Tap look for a snapshot instead."
 
     override suspend fun armWatcher(target: WatchTarget): String? =
-        "Watching for ${target.spokenName} needs the on-device text reader, which isn't in this build yet."
+        glasses?.armWatcher(target) ?: if (glasses == null) "Watching for ${target.spokenName} needs AI glasses connected, so the camera faces the road." else null
 
-    override suspend fun disarmWatchers() = Unit
+    override suspend fun disarmWatchers() { glasses?.disarmWatchers() }
+
+    override suspend fun pairGlasses(): String = glasses?.startPairing() ?: "Glasses support isn't running. Restart the Glimpse service."
 
     override suspend fun insertIntoFocusedField(text: String): Boolean = driver.setFocusedText(text)
 
@@ -82,8 +94,8 @@ class AndroidAssistantPorts(
 
     override suspend fun currentLocation(): GeoFix? = AndroidSosChannels.lastKnownLocation(context)
 
-    /** No fused compass yet: guidance falls back to compass directions, never a guessed clock face. */
-    override suspend fun headingDegrees(): Double? = null
+    /** Heading only from glasses that really know north; otherwise compass directions, never a guessed clock face. */
+    override suspend fun headingDegrees(): Double? = glasses?.headingDegrees()
 
     override suspend fun routeEnvironment(): RouteEnvironment {
         val installed = ProviderRegistry.ALL.mapNotNull { it.androidPackage }.filter(driver::isInstalled).toSet()

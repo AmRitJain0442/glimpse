@@ -177,3 +177,53 @@ Held triple-press (≥1.5 s) ─► PttAction.TriggerSos ─► assistant "sos" 
 ### 4.4 Platform boundary (`AssistantPorts`)
 
 Android implements `say`, `ask` (via `controller.awaitReply`), PIN silence, UPI intents, LOOK (Camera2 → `LookPipeline`), typing and pressing send (`AccessibilityUiDriver`), links, location, and the route environment (installed apps, skill packs that support the installed version, connected APIs). Live view and watchers return an honest "not in this build yet" until their transport and models exist.
+
+---
+
+## 5. AI glasses (Magic Leap 2 test rig)
+
+The phone stays the brain; glasses are eyes, ears, mouth and buttons. Setup is in [docs/glasses/GLASSES-SETUP.md](docs/glasses/GLASSES-SETUP.md), and verified platform facts are in [docs/glasses/ML2-PLATFORM-NOTES.md](docs/glasses/ML2-PLATFORM-NOTES.md).
+
+```text
+:glasses:ml2 (Android 10+, minSdk 29) ── AndroidGlassesHardware, GlassesClientService, GlassesActivity
+        │   depends only on
+        ▼
+:core:devices (pure JVM) ── TriggerKey/CameraMount/Capabilities · LinkMessage + EnvelopeCodec
+        │                   LinkCrypto + SessionCipher · PhoneLinkServer / GlassesLinkClient
+        │                   GlassesSession (phone side) · GlassesAgent + GlassesConnector (glasses side)
+        ▲
+:android:a11y/glasses ── GlassesHub (server, NSD, pairing, watchers) · GlassesAudioCapture · GlassesSpeechSink
+                         PhoneTtsSynthesizer · AndroidPairingStore · MlKitTokenReader
+```
+
+### 5.1 Link security
+- **Pairing:** ephemeral ECDH P-256, then a transcript hash, then a **6-digit comparison code spoken on both devices** (numeric comparison, as in Bluetooth). The pairing window opens only when the user asks (2 min). Keys are stored only after **both** sides confirm, with a MAC over the transcript.
+- **Resume:** mutual HMAC proofs with the stored long-term key, plus fresh nonces.
+- **Traffic:** AES-256-GCM, per-direction keys from HKDF, and 64-bit counters as nonces. Replayed, reordered or tampered frames close the link.
+
+### 5.2 Voice flow with glasses
+`GlassesSession.triggers` feeds `GlimpseServiceController.onGlassesTrigger`. SPEAK uses the **same** `PushToTalkStateMachine` as volume-down, so hold, triple-press hush and held-triple SOS behave identically. When the glasses opened the mic, capture goes through `GlassesAudioCapture`, and a short glasses press never changes the phone volume. LOOK tap invokes the assistant with "look"; a double-tap within 400 ms gives "live view".
+
+### 5.3 Output and PIN silence
+`AndroidSpeechOutput.setRemoteSink` routes every utterance and earcon to the glasses while connected. Completion comes back as `SpeakDone`, so the coordinator's priority and barge-in logic is unchanged. Barge-in happens on the glasses before the network, and interrupted utterances are still reported done. `setPinSilence` notifies `pinSilenceListener`, so the glasses stop output, streams and captures (`GlassesAgent` enforces this locally).
+
+### 5.4 Eyes
+LOOK prefers the glasses camera (`GlassesHub.captureStill`) and falls back to the phone camera. Frames reach the phone first, so `LookPipeline` blurs faces before any upload. Watchers stream 2 fps from the glasses, run ML Kit OCR on the phone, and need 3 matching frames; heat pauses them, and they never use the cloud.
+
+### 5.5 Standalone mode (glasses without the phone)
+
+```text
+glasses buttons ─► GlassesRuntime.onKey ─┬─ phone connected ──► GlassesAgent ──► phone (sections 5.2–5.4)
+                                         └─ phone away + provisioned ──► StandaloneBrain (:core:standalone)
+                                                ├─ PushToTalkStateMachine (same grammar as the phone)
+                                                ├─ ProviderRouter: WisprFlowProvider → GeminiCleanupProvider(GeminiAudioTranscriber)
+                                                ├─ CoordinatedSpeechOutput: glasses TTS → GeminiSpeechSynthesizer → earcon + display
+                                                └─ GlimpseAssistant (same code as the phone) with:
+                                                     errands = null, deferToPhone = DeferredQueue,
+                                                     ports = glasses camera + LookPipeline (:android:vision) + on-device OCR watchers
+```
+
+- **Provisioning is opt-in.** `StandaloneProfile` (keys, contacts, medicines, SOS relay) travels only over the paired AES-GCM link, and only when the phone's "work on their own" switch is on. It is stored with an Android Keystore key on the glasses. `StandaloneProfile.DISABLED` wipes it.
+- **Money never runs on the glasses.** `AssistantDeps.errands = null`, so every errand or payment ends in `deferToPhone`. Hand-back (`DeferredRequest` → `GlassesHub.handBack`) asks the user first and then runs the normal phone pipeline, with policy, read-back, confirm and PIN.
+- **The same code answers in both modes:** the assistant, perception, money checks and `LookPipeline` are shared; only the ports differ.
+- **Lost and regained range are both spoken.** Reconnecting hushes the standalone brain so nothing is left half-asked.

@@ -130,6 +130,8 @@ core/money/          UPI guardian, currency counter, change verifier, statement 
 core/compose/        Compose-anywhere: routing read-back, summary, read exactly / spell it, stop window
 core/perception/     See: router table, confidence, expiry, medicine, framing, watchers, 7-segment, Live session
 core/assist/         SOS, human fallback, life-log, mark this spot, delivery announcer, consent-first faces
+core/devices/        AI glasses link: device abstraction, encrypted pairing (spoken code), phone/glasses session
+glasses/ml2/         Glimpse Glasses client app (Magic Leap 2 test rig; any Android 10+ device)
 core/metering/       Entitlements (safety never gated), cost meter, WITC and guardrails
 core/common/         Shared utilities: currency formatting, phonetic speller, text normalizer, clock face
 eval/                Offline eval harness: 200 agent cases, dictation bake-off, vision gate, cost model
@@ -145,6 +147,7 @@ docs/                PRD, eval guide, device test plan, the multi-agent design d
 - [x] App redesign and landing site
 - [x] **Sprint 2**: assistant, grocery reorder, bill pay, UPI guardian, compose-anywhere, push-to-look, help and SOS (418 unit tests)
 - [x] **Phase 1.1–4 engines**: watchers, Fine Print v2, Lens, form agent, life-log, macros, consent-first faces and more ([status](docs/FEATURES.md))
+- [x] **AI glasses**: Magic Leap 2 client, encrypted pairing, glasses as mic/camera/speaker/buttons ([setup](docs/glasses/GLASSES-SETUP.md))
 - [ ] Credentials and models: Swiggy MCP OAuth, BBPS keys, on-device OCR and note model
 - [ ] Device test pass ([plan](docs/DEVICE-TEST-PLAN.md)), then a closed beta with 100 users through an NGO partner
 

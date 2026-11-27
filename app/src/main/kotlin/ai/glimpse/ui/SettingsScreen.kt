@@ -113,6 +113,10 @@ fun SettingsScreen(
             GlimpseCard { SafetySettings() }
         }
 
+        EnterItem(index = 3) {
+            GlimpseCard { GlassesSettings() }
+        }
+
         EnterItem(index = 4) {
             Column(verticalArrangement = Arrangement.spacedBy(Glimpse.spacing.m)) {
                 SectionLabel("API keys")

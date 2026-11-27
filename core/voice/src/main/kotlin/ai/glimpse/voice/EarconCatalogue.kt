@@ -17,6 +17,12 @@ enum class Earcon {
     PROBABLY,
     CANT_TELL,
     ERROR,
+
+    /** PRD §5.1: "shutter click" every time a camera frame is captured (phone or glasses). */
+    SHUTTER,
+
+    /** PRD §8.3: distinct "agent is driving" tone while Glimpse operates another app. */
+    AGENT_DRIVING,
 }
 
 data class ToneSegment(
@@ -75,6 +81,17 @@ object EarconCatalogue {
         Earcon.ERROR to listOf(
             ToneSegment(startFreqHz = 220.0, endFreqHz = 185.0, durationMs = 75, amplitude = 0.30, gapAfterMs = 35),
             ToneSegment(startFreqHz = 185.0, endFreqHz = 165.0, durationMs = 100, amplitude = 0.30),
+        ),
+        // Short bright double click, like a camera shutter
+        Earcon.SHUTTER to listOf(
+            ToneSegment(startFreqHz = 1_800.0, endFreqHz = 1_200.0, durationMs = 18, amplitude = 0.22, gapAfterMs = 30),
+            ToneSegment(startFreqHz = 1_500.0, endFreqHz = 900.0, durationMs = 22, amplitude = 0.20),
+        ),
+        // Three soft rising steps: "I'm driving the app now"
+        Earcon.AGENT_DRIVING to listOf(
+            ToneSegment(startFreqHz = 392.0, durationMs = 50, amplitude = 0.16, gapAfterMs = 30),
+            ToneSegment(startFreqHz = 494.0, durationMs = 50, amplitude = 0.16, gapAfterMs = 30),
+            ToneSegment(startFreqHz = 587.0, durationMs = 70, amplitude = 0.18),
         ),
     )
 

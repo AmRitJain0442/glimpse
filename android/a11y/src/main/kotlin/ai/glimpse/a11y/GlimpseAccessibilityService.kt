@@ -5,7 +5,9 @@ import ai.glimpse.a11y.assistant.AndroidAssistantPorts
 import ai.glimpse.a11y.assistant.AndroidSosChannels
 import ai.glimpse.a11y.assistant.AssistantFactory
 import ai.glimpse.a11y.assistant.GlimpseUserData
-import ai.glimpse.a11y.look.LookPipeline
+import ai.glimpse.a11y.glasses.AndroidPairingStore
+import ai.glimpse.a11y.glasses.GlassesHub
+import ai.glimpse.vision.LookPipeline
 import ai.glimpse.assist.DeliveryAnnouncer
 import ai.glimpse.assist.SosController
 import ai.glimpse.assistant.GlimpseAssistant
@@ -59,6 +61,7 @@ class GlimpseAccessibilityService : AccessibilityService() {
     private lateinit var assistantFactory: AssistantFactory
     private lateinit var sosController: SosController
     private var cachedAssistant: Pair<Boolean, GlimpseAssistant>? = null
+    private var glassesHub: GlassesHub? = null
 
     @Volatile
     private var lastFocusedSnapshot: CurrentScreenSnapshot? = null
@@ -177,6 +180,15 @@ class GlimpseAccessibilityService : AccessibilityService() {
             snapshotProvider = { captureCurrentSnapshot(focusedSource = null) ?: lastFocusedSnapshot },
             assistantHandler = { invocation -> runAssistant(invocation, llmClient) },
         )
+
+        // AI glasses (Magic Leap 2 and others): eyes, ears, mouth and buttons for the phone.
+        glassesHub = runCatching {
+            GlassesHub(
+                applicationContext, serviceScope, controller, speechOutput,
+                AndroidPairingStore(applicationContext, deps.secretCipher),
+                profileProvider = { standaloneProfile() },
+            ).also { it.start() }
+        }.getOrNull()
     }
 
     private suspend fun runAssistant(invocation: AssistantInvocation, llmClient: ai.glimpse.llm.LlmClient) {
@@ -192,6 +204,7 @@ class GlimpseAccessibilityService : AccessibilityService() {
             look = look,
             userData = userData,
             connectedApis = assistantFactory::connectedApis,
+            glasses = glassesHub,
         )
         val snapshot = invocation.snapshot
         val screen = ScreenContext(
@@ -201,6 +214,21 @@ class GlimpseAccessibilityService : AccessibilityService() {
             focusedField = focusedField(snapshot),
         )
         assistant.handle(invocation.utterance, invocation.heard, screen, ports)
+    }
+
+    /** What the glasses may keep for standalone mode; only with the user's explicit consent. */
+    private fun standaloneProfile(): ai.glimpse.devices.protocol.StandaloneProfile {
+        if (!userData.glassesStandaloneAllowed) return ai.glimpse.devices.protocol.StandaloneProfile.DISABLED
+        val (gemini, wispr) = deps.apiKeysForGlasses() ?: ("" to "")
+        return ai.glimpse.devices.protocol.StandaloneProfile(
+            enabled = true,
+            geminiApiKey = gemini,
+            wisprFlowApiKey = wispr,
+            userName = userData.userName,
+            trustedContacts = userData.trustedContacts().map { ai.glimpse.devices.protocol.ProfileContact(it.name, it.phoneE164) },
+            medicines = userData.prescriptions().map { ai.glimpse.devices.protocol.ProfileMedicine(it.brandName, it.strength) },
+            sosWebhookUrl = userData.sosWebhookUrl,
+        )
     }
 
     /** The text field with input focus, and the chat it belongs to (for "Replying to Priya…"). */
@@ -273,6 +301,8 @@ class GlimpseAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        glassesHub?.stop()
+        glassesHub = null
         if (::controller.isInitialized) {
             controller.shutdown()
         }

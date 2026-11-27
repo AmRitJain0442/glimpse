@@ -1,5 +1,8 @@
 package ai.glimpse.perception
 
+/** Where the camera is: guidance says "move the phone" or "turn your head" accordingly. */
+enum class FramingPhrasing { HANDHELD, HEAD_MOUNTED }
+
 /** One framing instruction. [captureNow] means the frame is good: take it automatically. */
 data class FramingGuidance(val instruction: String?, val captureNow: Boolean)
 
@@ -23,7 +26,10 @@ data class FramingConfig(
  *
  * Directions are for moving the PHONE: if the target sits left of centre, move left.
  */
-class FramingAssistant(private val config: FramingConfig = FramingConfig()) {
+class FramingAssistant(
+    private val config: FramingConfig = FramingConfig(),
+    private val phrasing: FramingPhrasing = FramingPhrasing.HANDHELD,
+) {
 
     private var stableFrames = 0
     private var lastInstruction: String? = null
@@ -43,8 +49,8 @@ class FramingAssistant(private val config: FramingConfig = FramingConfig()) {
             stableFrames++
             val capture = stableFrames >= config.stableFramesToCapture
             if (capture) stableFrames = 0
-            val holdMsg = if (lastInstruction != null && lastInstruction != HOLD) HOLD else null
-            lastInstruction = if (capture) null else HOLD
+            val holdMsg = if (lastInstruction != null && lastInstruction != phrase(HOLD)) phrase(HOLD) else null
+            lastInstruction = if (capture) null else phrase(HOLD)
             return FramingGuidance(if (capture) "Captured." else holdMsg, captureNow = capture)
         }
         stableFrames = 0
@@ -53,7 +59,22 @@ class FramingAssistant(private val config: FramingConfig = FramingConfig()) {
         return FramingGuidance(if (changed) instruction else null, captureNow = false)
     }
 
-    internal fun instructionFor(target: BoundingBox?, quality: FrameQuality, subject: String): String? {
+    internal fun instructionFor(target: BoundingBox?, quality: FrameQuality, subject: String): String? =
+        rawInstruction(target, quality, subject)?.let(::phrase)
+
+    /** Glasses move with the head: "Move left" becomes "Turn your head left", "Tilt up" becomes "Look up a little". */
+    private fun phrase(handheld: String): String = if (phrasing == FramingPhrasing.HANDHELD) handheld else when (handheld) {
+        "Move left." -> "Turn your head left."
+        "Move right." -> "Turn your head right."
+        "Tilt up." -> "Look up a little."
+        "Tilt down." -> "Look down a little."
+        "Move closer." -> "Bring it closer to your face."
+        "Too close. Move back a little.", "Move back a little." -> "Hold it a little further away."
+        "Hold still." -> "Keep your head still."
+        else -> handheld.replace("Move the phone slowly.", "Turn your head slowly.")
+    }
+
+    private fun rawInstruction(target: BoundingBox?, quality: FrameQuality, subject: String): String? {
         if (quality.brightness < config.minBrightness) return "Too dark. Move toward the light."
         if (target == null) return "I can't see $subject. Move the phone slowly."
         if (target.area > config.maxArea) return "Too close. Move back a little."

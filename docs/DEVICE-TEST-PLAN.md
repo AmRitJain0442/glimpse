@@ -70,6 +70,38 @@ Set up first: Settings, then **Safety and errands**: add a trusted contact, two 
 | E12 | "Help" | WhatsApp opens to the trusted contact with a prefilled message describing the task. Banking screens are not described. |
 | E13 | A Zepto "rider is at your gate, OTP 4821" notification | "Raju is at your gate, purple Zepto jacket, OTP 4 8 2 1." Bank OTP notifications are never read. |
 
+## F. AI glasses (Magic Leap 2) — see [glasses setup](glasses/GLASSES-SETUP.md)
+Set up first: install both APKs, put both devices on the same network, pair once, and run **Learn my buttons**. Do every step with the **phone in a pocket**.
+
+| # | Step | Expected |
+|---|---|---|
+| F1 | ⚠️ A blind tester pairs by voice ("pair my glasses", Pair on the glasses) | Both devices say the same 6 digits. "yes" on the phone plus the talk button on the glasses pairs them. A wrong code, or saying "no", pairs nothing. |
+| F2 | Restart both devices | The glasses reconnect by themselves, with no code. "Glasses connected" is heard on the glasses. |
+| F3 | ⚠️ Hold the glasses talk button: "Reorder Amul Taaza milk" | Routing, read-back and the "confirm order" prompt play on the glasses. Saying "confirm order" into the glasses works. The PIN is entered on the phone. |
+| F4 | ⚠️ During F3, while the phone shows the UPI PIN pad | The glasses play **nothing**, and a look press is refused. After the PIN, normal speech returns. |
+| F5 | Tap look while holding a dated pack: "is it expired?" | Shutter click on the glasses, an answer within about 1.5 s on good Wi-Fi, no aiming. |
+| F6 | ⚠️ Any glasses press during a long read-back | Silence within about 150 ms (local barge-in), even on slow Wi-Fi. |
+| F7 | A short tap on the talk button | Nothing happens, and the **phone volume is unchanged**. |
+| F8 | ⚠️ Turn off the glasses mid-errand | The phone says "Glasses disconnected. Using your phone." No double order; if the cart wasn't confirmed, "Nothing was ordered". |
+| F9 | ⚠️ Hold the third press of a triple-press on the glasses | SOS is sent from the phone (SMS with location). |
+| F10 | "Tell me when bus 534 comes", facing a test sign | Silent until 3 matching frames, then "Bus 534 is here" on the glasses. A 534A sign never fires. No cloud request (network inspector). |
+| F11 | 30 minutes of wear with occasional looks | Battery and heat warnings are spoken once. Watchers pause when hot. No crashes. |
+| F12 | A face in frame during a scene look | The uploaded image has the face pixelated (check the request body). |
+| F13 | ⚠️ Check camera use | Every glasses capture plays the shutter cue. No capture happens without a look press, an armed watcher, or Live. |
+
+### F (continued): glasses on their own
+Turn on "Let my glasses work on their own" on the phone, connect once, then take the glasses out of the phone's range (or switch the phone's Wi-Fi off).
+
+| # | Step | Expected |
+|---|---|---|
+| F14 | Walk out of range | "Phone out of range. I'll keep helping on my own." is heard on the glasses. |
+| F15 | Hold talk: "Is the curd expired?" (tap look if asked) | An answer is spoken on the glasses with no phone (Wispr Flow or Gemini transcription; the glasses' TTS or Gemini voice). |
+| F16 | ⚠️ Hold talk: "Order my usual milk" | "Ordering needs your phone. I've saved it…". **Nothing is ordered.** |
+| F17 | ⚠️ Come back in range | The phone asks "…on your glasses, you asked: order my usual milk. Do it now?" "yes" runs the normal errand with read-back, confirm, and the PIN on the phone; "no" drops it. Each request is asked exactly once. |
+| F18 | "Tell me when bus 534 comes" with the glasses alone | Watches with OCR on the glasses; no cloud request. |
+| F19 | ⚠️ Held triple-press with no relay URL set | "SOS could not be sent. Call 112 now." It is never silent. With a relay URL, the relay receives the message. |
+| F20 | ⚠️ Turn the standalone switch off and reconnect | The glasses say standalone mode is off. Talking alone afterwards says it needs the phone. Keys are gone from the glasses' storage. |
+
 ## Known limits in this build
 - Zepto and Blinkit skill-pack selectors are drafts (`verified = false`). Expect E1 to fail gracefully ("Nothing was ordered") until the week-2 tree audit pins them.
 - Swiggy Instamart MCP and BBPS appear only once their credentials are configured. Until then the router says they aren't connected.

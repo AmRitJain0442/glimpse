@@ -34,6 +34,8 @@ dependencies {
     implementation(project(":core:voice"))
     implementation(project(":core:screensight"))
     api(project(":core:assistant"))
+    api(project(":core:devices"))
+    implementation(project(":android:vision"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)

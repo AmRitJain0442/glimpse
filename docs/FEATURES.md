@@ -60,7 +60,7 @@ Your next push-to-talk after a question ("Say confirm order") answers that quest
 | Prompt-injection defence: tool allowlist per intent; page text treated as data | `ActionRouter.kt` (`ToolAllowlist`), `LlmRecoveryAdvisor` | ✅ |
 | Graded confidence; no absence claims, crossing verdicts or dosage advice | `core/perception/ConfidenceScorer.kt`, `AnswerShaper.kt` | ✅ |
 | Resumable errands ("I lost network at checkout. Nothing was ordered.") | `ErrandRunner.resume` | ✅ |
-| Distinct "agent is driving" earcon | `AndroidAssistantPorts.earcon` | ⏳ reuses WORKING; needs its own tone |
+| Distinct "agent is driving" earcon and camera shutter click | `core/voice/EarconCatalogue.kt` | ✅ |
 
 ## Phase 1.1
 
@@ -95,6 +95,28 @@ Your next push-to-talk after a question ("Say confirm order") answers that quest
 | Glimpse Concierge masking (sensitive screens withheld) | `phase2/Assistants.kt` | 🧩 no helper network |
 | Tamil, Marathi, Bengali; self-hosted privacy tier | | ⏳ |
 
+## AI glasses (Magic Leap 2 test rig; device-agnostic)
+
+| Feature | Where | Status |
+|---|---|---|
+| Device abstraction: logical keys, camera mount, capabilities, status | `core/devices/DeviceModels.kt` | ✅ |
+| Encrypted link: ECDH P-256 pairing with a spoken 6-digit comparison, HMAC resume, AES-GCM with replay protection | `core/devices/protocol/*`, `link/Link.kt` | ✅ (tested over real sockets) |
+| Phone side: glasses become mic, camera, speaker and buttons; PIN silence propagated; disconnects and low battery spoken | `core/devices/GlassesSession.kt`, `android/a11y/glasses/*` | ✅ session · 📱 |
+| Glasses side: local barge-in, PIN-silence enforcement, shutter cue, reconnect with backoff | `core/devices/GlassesAgent.kt` | ✅ |
+| ML2 client app: Camera2, mic, TTS or phone-synthesized speech, learned buttons, NSD or typed address, starts on boot | `glasses/ml2/*` | 📱 builds; untested on ML2 |
+| Look without aiming (glasses camera, faces blurred on the phone) | `AndroidAssistantPorts.look` | 📱 |
+| Watchers with on-device OCR (ML Kit, Latin + Devanagari, phone side) | `GlassesHub.armWatcher` | 📱 |
+| Head-mounted framing phrasing ("Turn your head left") | `core/perception/FramingAssistant.kt` | ✅ |
+| Real clock-face directions from a north-referenced heading | `GlassesHub.headingDegrees` | 🔑 needs a confirmed compass on the device |
+| **Standalone mode** (phone out of range): full voice assistant on the glasses | `core/standalone/StandaloneBrain.kt`, `glasses/ml2/GlassesStandalone.kt` | ✅ voice loop (tested) · 📱 on ML2 |
+| Consent-gated provisioning of keys, contacts and medicines; wiped when turned off | `core/devices/protocol/StandaloneProfile.kt`, `GlassesHub.refreshProvision` | ✅ (tested over sockets) |
+| Errands, payments and messages saved on the glasses and handed back to the phone (asked first; all money gates apply) | `DeferredQueue`, `AssistantDeps.deferToPhone`, `GlassesHub.handBack` | ✅ |
+| Speech without Google services: Wispr Flow or Gemini audio transcription; Gemini voice when no on-device TTS | `core/intent/GeminiAudioTranscriber.kt`, `core/llm/GeminiSpeechSynthesizer.kt` | ✅ · 🔑 verify the Gemini TTS model ID |
+| Shared camera pipeline and on-device OCR for phone and glasses | `android/vision/*` | ✅ builds |
+| SOS from glasses without a SIM via an HTTPS relay | `GlassesStandalone` SOS channels | 📱 needs a relay URL |
+| Live view through the glasses | | ⏳ no Live transport (same as the phone) |
+| Low-vision visual aids on the ML2 display (G5) | | ⏳ optional, not started |
+
 ## Phase 3 and 4
 
 | Feature | Where | Status |
@@ -107,7 +129,8 @@ Your next push-to-talk after a question ("Say confirm order") answers that quest
 | Gemini Live, time-boxed and sparse-frame, with honest re-billed cost | `core/perception/LiveSession.kt` | 🧩 no WebSocket transport; the voice command says so |
 | Ambient companion (OTP codes never spoken) | `Companions.kt` | 🧩 |
 | ★ Quiet safety mode (dwell detector) | `Companions.kt` | 🧩 BLE scanning and co-design pending |
-| Wearables, workplace agent, memory graph, live audio description, SDK, global | | ⏳ |
+| Wearables | see **AI glasses** above | 📱 ML2 client built |
+| Workplace agent, memory graph, live audio description, SDK, global | | ⏳ |
 
 ## What still blocks a closed beta
 

@@ -26,7 +26,7 @@ class UndoJournal(private val clockMs: () -> Long = System::currentTimeMillis, p
     }
 
     @Synchronized
-    fun recent(n: Int = 3): List<JournalEntry> = entries.toList().takeLast(n).reversed()
+    fun recent(n: Int = 3): List<JournalEntry> = entries.toList().takeLast(n).asReversed()
 
     fun whatDidIJustDo(): String {
         val r = recent(3)
