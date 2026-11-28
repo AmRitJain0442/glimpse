@@ -120,6 +120,9 @@ class AndroidSpeechOutput private constructor(
 
     /** Debug builds only: every spoken reply goes to logcat (tag Glimpse) so device tests can be checked. */
     @Volatile var debugLog: ((String) -> Unit)? = null
+        set(value) { field = value; ttsHolder.log = value }
+
+    override fun repeatLast(): Boolean = coordinator.repeatLast().also { debugLog?.invoke("repeat: ${if (it) lastSpokenText else "nothing to repeat"}") }
 
     override fun speak(text: String, priority: ai.glimpse.voice.SpeechPriority, languageTag: String?) {
         debugLog?.invoke("say[${priority.name.lowercase()}]: $text")
@@ -156,6 +159,8 @@ class AndroidSpeechOutput private constructor(
         var cloudVoice: (() -> ai.glimpse.llm.CloudVoice?)? = null
         @Volatile
         var speed: () -> Float = { 1f }
+        @Volatile
+        var log: ((String) -> Unit)? = null
         private val cloudScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
         private var cloudJob: kotlinx.coroutines.Job? = null
         private val player = CloudVoicePlayer()
@@ -173,14 +178,50 @@ class AndroidSpeechOutput private constructor(
                 cloudJob = cloudScope.launch {
                     val key = "${voice.label}|$languageTag|$text"
                     val cached = synchronized(cache) { cache[key] }
-                    val audio = cached ?: kotlinx.coroutines.withTimeoutOrNull(6_000) { voice.synthesize(text, languageTag) }
-                    if (audio != null && cached == null) synchronized(cache) { cache[key] = audio }
+                    if (cached != null) {
+                        log?.invoke("voice: ${voice.label} (cached)")
+                        player.play(cached, speed()) { onFinished?.invoke(utteranceId) }
+                        return@launch
+                    }
+                    // Stream: play the first piece as soon as it arrives. Only the FIRST piece has
+                    // to beat the 6 s budget; after that the Gemini voice finishes the answer.
+                    val startedAt = System.nanoTime()
+                    val first = kotlinx.coroutines.CompletableDeferred<Boolean>()
+                    val all = java.io.ByteArrayOutputStream()
+                    var rate = 24_000
+                    var why = "no audio within 6 s"
+                    val synth = launch {
+                        try {
+                            voice.synthesizeStreaming(text, languageTag) { piece ->
+                                if (!first.isCompleted) {
+                                    rate = piece.sampleRateHz
+                                    first.complete(player.startStream(rate, speed()) { onFinished?.invoke(utteranceId) })
+                                }
+                                all.write(piece.pcm)
+                                player.write(piece.pcm)
+                            }
+                        } catch (c: kotlinx.coroutines.CancellationException) {
+                            throw c
+                        } catch (e: Exception) {
+                            why = "${e::class.simpleName}: ${e.message?.take(120)}"
+                        }
+                        if (first.isCompleted) player.endStream() else first.complete(false)
+                    }
+                    val playing = kotlinx.coroutines.withTimeoutOrNull(6_000) { first.await() } == true
                     if (!isActive) return@launch
-                    if (audio == null) speakOnDevice(utteranceId, text, languageTag) // never silent
-                    else player.play(audio, speed()) { onFinished?.invoke(utteranceId) }
+                    if (!playing) {
+                        synth.cancel()
+                        log?.invoke("voice: phone fallback (${voice.label}: $why)")
+                        speakOnDevice(utteranceId, text, languageTag) // never silent
+                        return@launch
+                    }
+                    log?.invoke("voice: ${voice.label}, first audio in ${(System.nanoTime() - startedAt) / 1_000_000} ms")
+                    synth.join()
+                    if (all.size() > 0) synchronized(cache) { cache[key] = ai.glimpse.llm.SpeechAudio(all.toByteArray(), rate) }
                 }
                 return
             }
+            log?.invoke("voice: phone (no cloud voice configured)")
             speakOnDevice(utteranceId, text, languageTag)
         }
 

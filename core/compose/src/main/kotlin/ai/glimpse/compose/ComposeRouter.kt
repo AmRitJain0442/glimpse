@@ -30,7 +30,7 @@ class ComposeRouter {
 
     private val commandStarts = listOf(
         "order", "reorder", "buy", "pay", "recharge", "book", "what's on", "whats on", "what is on", "where is", "where's",
-        "read", "count", "look", "check", "find", "call", "track", "undo", "what did i", "remind", "tell me when",
+        "read", "count", "look", "check", "find", "call", "track", "undo", "what did i", "remind", "tell me", "tell us",
         "mangwa", "mangao", "order karo", "bill bharo", "pay karo", "dekho", "batao", "padho", "gin",
         "ऑर्डर", "मंगवा", "पढ़ो", "बताओ", "देखो",
     )

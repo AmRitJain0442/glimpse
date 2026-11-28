@@ -89,4 +89,10 @@ class ComposeTest {
         assertEquals(ActionTier.T3, boss.sendTier)
         assertTrue(boss.cleanupHint("Mr Sharma").contains("polite and professional"))
     }
+
+    @org.junit.jupiter.api.Test
+    fun `tell me is a request to Glimpse, tell someone is a message`() {
+        assertEquals(SpeakMode.COMMAND, router.route("Tell me a short story about a clever crow", null).mode)
+        assertEquals(SpeakMode.COMPOSE, router.route("Tell Priya that I'll be late", null).mode)
+    }
 }

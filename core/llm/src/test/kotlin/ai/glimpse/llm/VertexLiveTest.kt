@@ -90,8 +90,9 @@ class VertexLiveTest {
         val wav = wav(audio!!.pcm, audio.sampleRateHz)
         val heard = llm.generateContent(LlmRequest(models.flashLite, listOf(LlmMessage(parts = listOf(LlmPart.Image("audio/wav", Base64.getEncoder().encodeToString(wav)), LlmPart.Text("Transcribe exactly. Output only the transcript.")))), temperature = 0.0, maxOutputTokens = 60))
         println("LIVE transcribed back -> '${heard.text.trim()}'")
-        assertTrue(heard.text.lowercase().contains("zepto"))
-        assertEquals(true, true)
+        // The whole sentence must survive the round trip; brand names can be misheard ("Septo").
+        val back = heard.text.lowercase()
+        assertTrue(back.contains("order placed") && back.contains("221"), back)
     }
 
     private fun pemOf(kp: java.security.KeyPair): String =

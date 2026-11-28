@@ -57,4 +57,12 @@ class GeminiAnswererTest {
         assertEquals("", GeminiAudioTranscriber(llm).transcribeRaw(AudioSource(ByteArray(16_000)), listOf("en")))
         assertTrue(llm.requests.isEmpty(), "silence never reaches the cloud")
     }
+
+    @Test
+    fun `the reply language follows the question`() {
+        assertEquals("Reply in English only.", GeminiAnswerer.languageRule("What is the capital of Kerala?"))
+        assertEquals("Reply in English only.", GeminiAnswerer.languageRule("Tell me a short story about a clever crow"))
+        assertEquals("Reply in Hindi, in Devanagari script.", GeminiAnswerer.languageRule("आज कौन सा दिन है?"))
+        assertEquals("Reply in Hinglish (Hindi in Latin letters), like the question.", GeminiAnswerer.languageRule("Aaj mausam kaisa rahega Delhi mein?"))
+    }
 }

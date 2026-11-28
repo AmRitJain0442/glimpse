@@ -81,6 +81,33 @@ Commands were spoken by Gemini TTS (voice Kore), converted to 16 kHz WAV, and fe
 
 **Not covered by this run (needs a person):** checking a real PhonePe payee screen, the camera in good light, the Wispr Flow bubble itself, and the wake word with the screen off. A minor issue was also seen: "Check this payment" on a non-payment screen gives a cautious but oddly worded warning.
 
+## 2b. Complete run, all layers (29 Nov 2026, second pass)
+
+**Path exercised:** command spoken by Gemini TTS → speech-to-text (Wispr Flow first if a key is saved; none is yet, so Gemini) → reflexes (`CommandRouter`) or assistant (grammar → policy → errands or compose or Gemini answer) → spoken reply in the Gemini voice. The Wispr Flow **app** path (text arriving in the Ask box) was driven for the questions, dosage and story steps.
+
+**Automated:** 476+ tests pass; Lint shows 0 errors; debug, release and glasses APKs build; live Vertex check passes.
+
+| Layer | Steps | Result |
+|---|---|---|
+| Reflexes | what's on screen, where is (Blinkit), repeat, stop while speaking | ✅ repeat replays the cached voice; "Stop" silences Glimpse's audio at once (2 tracks playing → 0) |
+| Fixed phrases | SOS→stop, help, dosage (voice + text), undo, what did I just do, BP / medicine / sugar logs, money lent (Hindi) and asked in English, change check, errands left, usage, spending, wardrobe, keys, mark a place, live view, bus watcher, pair glasses | ✅ (undo explains life-log entries can't be undone from there; usage and spending say what they need) |
+| Gemini answers | English, Hindi, Hinglish, maths, a short story | ✅ answer in the question's language |
+| Errands | bill pay → "cancel" → "Nothing was paid"; reorder milk on Blinkit | ✅ / ⚠️ Blinkit steps still drafts: "Nothing was ordered" |
+| Payment check | on a shopping screen | ✅ "This doesn't look like a payment screen…" |
+| Camera | what's in front of me, read this | ⚠️ ran end to end; the phone was face down ("too dark") |
+| Messages (own chat only) | send, and stop in the window | ✅ "Sent to Me (You)" / "Stopped. Not sent." (checked in WhatsApp) |
+| Voice | every answer | ✅ Gemini voice, first audio in about 1.4–1.7 s |
+
+**Found and fixed in this pass:**
+- **The Gemini voice almost never played.** A one-shot TTS call took ~6.3 s against a 6 s budget, so answers fell back to the phone voice. Fixed by streaming (first audio ~1.3 s) and playing as audio arrives, so only the first piece must beat the budget. A failing voice call now falls back too (before, it could fail silently), and the cloud sign-in is warmed up when the service starts.
+- Answers drifted into Hinglish for English questions; the reply language now follows the question.
+- "Tell me a short story…" was taken as dictating a message ("tell" starts messages); "tell me / tell us" are now requests.
+- "Check this payment" on a shopping screen gave a confusing PIN warning (prices looked like a payment).
+- "Where is search" answers started with ", " (invisible characters before the label).
+- Builds failed intermittently with "Java heap space"; added `gradle.properties` memory settings.
+
+**Still needs a person or a key:** wake word (it's trained on your voice), the camera in good light, a real PhonePe payee screen, the Wispr Flow bubble and a Wispr Flow API key, a trusted contact for help and SOS, and the Magic Leap 2.
+
 ## 3. Magic Leap 2
 
 Not run on the device yet. The glasses APK builds, and its logic (link, standalone brain, hand-back, wake word path) is covered by the tests above. Follow [glasses setup](glasses/GLASSES-SETUP.md) and test plan section F (F1–F21).
