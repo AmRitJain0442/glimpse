@@ -26,6 +26,8 @@ data class NodeFindResult(
     val clockPosition: String?,
     val swipeDelta: Int?,
     val spokenReply: String,
+    /** Child-index path of the matched control in the mapped tree (for "tap X"). */
+    val matchedPath: List<Int>? = null,
 )
 
 /**
@@ -147,6 +149,7 @@ class NodeFinder(
             clockPosition = clock,
             swipeDelta = delta,
             spokenReply = spoken,
+            matchedPath = match.indexed.pathIndexes,
         )
     }
 
@@ -213,4 +216,18 @@ class NodeFinder(
             return "$hour o'clock"
         }
     }
+}
+
+/**
+ * Converts a path in the mapped tree (which skips unreadable children) into the raw
+ * child-index path the accessibility framework uses, via each node's original index.
+ */
+fun rawPathOf(root: ScreenNode, mappedPath: List<Int>): List<Int>? {
+    var node = root
+    val raw = ArrayList<Int>(mappedPath.size)
+    for (i in mappedPath) {
+        node = node.children.getOrNull(i) ?: return null
+        raw += node.nodeIndexInParent
+    }
+    return raw
 }

@@ -106,6 +106,12 @@ object PrivacyGuard {
         )
     }
 
+    /** Banking, UPI and wallet apps: their content is never sent anywhere or read out in summaries. */
+    fun isSensitivePackage(packageName: String?): Boolean {
+        val p = packageName?.trim()?.lowercase().orEmpty()
+        return p.isNotEmpty() && KNOWN_SENSITIVE_PACKAGE_SUBSTRINGS.any { p.contains(it) }
+    }
+
     fun redactText(text: String, isSensitiveScreen: Boolean): String {
         if (text.isEmpty()) return text
         var out = text

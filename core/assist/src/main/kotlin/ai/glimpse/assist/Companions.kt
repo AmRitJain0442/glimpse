@@ -22,6 +22,8 @@ class SpotMemory {
         return "Marked ${pin.label}."
     }
 
+    fun has(label: String): Boolean = find(label) != null
+
     fun find(label: String): SpotPin? = pins.maxByOrNull { TextNormalizer.similarity(it.label, label) }
         ?.takeIf { TextNormalizer.similarity(it.label, label) >= 0.6 || TextNormalizer.tokenCoverage(label, it.label) >= 0.5 }
 

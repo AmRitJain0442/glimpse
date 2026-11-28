@@ -83,6 +83,19 @@ Set up first: Settings, then **Safety and errands**: add a trusted contact, two 
 | G8 | **Voice and Gemini → Play a sample** for each voice provider | Gemini (Sulafat by default) and ElevenLabs (with a key) sound natural. Speed changes apply. With Wi-Fi off, the phone's voice speaks instead. |
 | G9 | Notification **Stop** action | Listening stops and the switch shows off. |
 
+## H. Getting around by voice
+| # | Step | Expected |
+|---|---|---|
+| H1 | "Open Settings", then "scroll down", "go back", "go home" | Settings opens; it scrolls; back; home screen. Each step is spoken. |
+| H2 | "WhatsApp kholo" / "यूट्यूब खोलो" | The app opens. |
+| H3 | In Blinkit: "tap search" | The search box opens. |
+| H4 | ⚠️ On a cart or payment screen: "tap pay" / "tap place order" | Refused, with the reason. Nothing is pressed. |
+| H5 | "Read my notifications" after a few arrive | Newest first, by app. A bank OTP is "a one-time code, not read aloud"; PhonePe content is withheld. |
+| H6 | ⚠️ Outdoors: "navigate to <a place 300-800 m away>" | Place name, distance, time, first direction, and the cane/crossing line. A "Walking to…" notification with Stop appears. |
+| H7 | Walk the route | Each turn announced ahead (~80 m), near (~25 m) and "now"; "how far is it" gives next turn and distance left; arrival is announced. |
+| H8 | Walk the wrong way for ~50 m | "You're off the route. Finding a new way." then a new route. |
+| H9 | "where am I", "stop navigation", screen off during H7 | Street and area spoken; directions stop; guidance keeps working with the screen off. |
+
 ## F. AI glasses (Magic Leap 2) — see [glasses setup](glasses/GLASSES-SETUP.md)
 Set up first: install both APKs, put both devices on the same network, pair once, and run **Learn my buttons**. Do every step with the **phone in a pocket**.
 

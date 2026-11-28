@@ -44,4 +44,18 @@ class DeviceRegressionTest {
         assertEquals("priya", TextNormalizer.romanize("प्रिया"))
         assertEquals("ravi", TextNormalizer.romanize("Ravi"))
     }
+
+    @Test
+    fun `walking navigation phrases in English, Hinglish and Hindi`() {
+        assertEquals(AssistantRequest.Navigate("india gate"), g.parse("Navigate to India Gate."))
+        assertEquals(AssistantRequest.Navigate("the nearest chemist"), g.parse("How do I get to the nearest chemist?"))
+        assertEquals(AssistantRequest.Navigate("connaught place"), g.parse("Connaught Place ka rasta batao"))
+        assertEquals(AssistantRequest.Navigate("aiims"), g.parse("AIIMS le chalo"))
+        assertEquals(AssistantRequest.Navigate("इंडिया गेट"), g.parse("इंडिया गेट का रास्ता बताओ"))
+        assertEquals(AssistantRequest.GoToSpot("front door"), g.parse("Take me to front door"))
+        assertEquals(AssistantRequest.WhereAmI, g.parse("Where am I?"))
+        assertEquals(AssistantRequest.NavigationStatus, g.parse("How far is it?"))
+        assertEquals(AssistantRequest.StopNavigation, g.parse("Stop navigation."))
+        assertEquals(AssistantRequest.OpenInMaps, g.parse("Open it in Google Maps"))
+    }
 }

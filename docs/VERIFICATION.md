@@ -108,6 +108,10 @@ Commands were spoken by Gemini TTS (voice Kore), converted to 16 kHz WAV, and fe
 
 **Still needs a person or a key:** wake word (it's trained on your voice), the camera in good light, a real PhonePe payee screen, the Wispr Flow bubble and a Wispr Flow API key, a trusted contact for help and SOS, and the Magic Leap 2.
 
+## 2c. Getting around by voice (29 Nov 2026)
+
+Built and unit-tested: 495 tests pass, Lint 0 errors, debug/release/glasses builds. The walking-route parser was checked against real Nominatim and OSRM-foot responses for a public landmark, and the guide was replayed along a synthetic 300 m route (turn announcements, off-route, arrival). **Not yet run on the phone**: device tests that open apps and start navigation wait for the owner's go-ahead (test plan section H).
+
 ## 3. Magic Leap 2
 
 Not run on the device yet. The glasses APK builds, and its logic (link, standalone brain, hand-back, wake word path) is covered by the tests above. Follow [glasses setup](glasses/GLASSES-SETUP.md) and test plan section F (F1–F21).

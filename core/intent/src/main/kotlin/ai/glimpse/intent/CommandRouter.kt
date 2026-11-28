@@ -8,6 +8,16 @@ sealed interface VoiceCommand {
     data object WhatsOnScreen : VoiceCommand
     data object ReadSpeechProfile : VoiceCommand
     data class WhereIs(val targetQuery: String) : VoiceCommand
+
+    // --- Phone navigation by voice ---------------------------------------------------
+    data class OpenApp(val appName: String) : VoiceCommand
+    /** Press a control on the current screen. Money-moving or irreversible buttons are refused. */
+    data class Tap(val targetQuery: String) : VoiceCommand
+    data class Scroll(val down: Boolean) : VoiceCommand
+    data object GoBack : VoiceCommand
+    data object GoHome : VoiceCommand
+    data object RecentApps : VoiceCommand
+    data object ReadNotifications : VoiceCommand
     data class Unsupported(
         val rawUtterance: String,
         val spokenReply: String = DEFAULT_COMING_SOON_REPLY,
@@ -51,11 +61,35 @@ class CommandRouter {
             return VoiceCommand.ReadSpeechProfile
         }
 
+        when (normalized) {
+            in NOTIFICATION_PHRASES -> return VoiceCommand.ReadNotifications
+            in BACK_PHRASES -> return VoiceCommand.GoBack
+            in HOME_PHRASES -> return VoiceCommand.GoHome
+            in RECENTS_PHRASES -> return VoiceCommand.RecentApps
+            in SCROLL_DOWN_PHRASES -> return VoiceCommand.Scroll(down = true)
+            in SCROLL_UP_PHRASES -> return VoiceCommand.Scroll(down = false)
+        }
+        affix(normalized, TAP_PREFIXES, TAP_SUFFIXES)?.let { return VoiceCommand.Tap(cleanTarget(it)) }
+        affix(normalized, OPEN_PREFIXES, OPEN_SUFFIXES)
+            // "open in Google Maps" is an assistant request, not an app called "in google maps".
+            ?.takeUnless { it.startsWith("in ") || it.startsWith("it ") }
+            ?.let { return VoiceCommand.OpenApp(cleanTarget(it)) }
+
         extractWhereIsQuery(normalized)?.let { target ->
             return VoiceCommand.WhereIs(targetQuery = target)
         }
 
         return VoiceCommand.Unsupported(rawUtterance = trimmed)
+    }
+
+    private fun affix(normalized: String, prefixes: List<String>, suffixes: List<String>): String? {
+        prefixes.firstOrNull { normalized.startsWith(it) }?.let { p ->
+            return normalized.removePrefix(p).trim().takeIf { it.isNotEmpty() }
+        }
+        suffixes.firstOrNull { normalized.endsWith(it) }?.let { sfx ->
+            return normalized.removeSuffix(sfx).trim().takeIf { it.isNotEmpty() }
+        }
+        return null
     }
 
     private fun extractWhereIsQuery(normalized: String): String? {
@@ -193,5 +227,23 @@ class CommandRouter {
         )
 
         val LEADING_ARTICLES = listOf("the ", "a ", "an ")
+
+        val NOTIFICATION_PHRASES = setOf(
+            "read my notifications", "read notifications", "read my notification", "open notifications", "show notifications",
+            "show my notifications", "notifications", "check notifications", "any notifications", "notifications padho",
+            "notification padho", "notifications dikhao", "notification dikhao", "सूचनाएं पढ़ो", "नोटिफिकेशन पढ़ो", "नोटिफिकेशन दिखाओ",
+        )
+        val BACK_PHRASES = setOf("go back", "back", "go to previous screen", "previous screen", "wapas jao", "wapas", "peeche jao", "piche jao", "वापस जाओ", "पीछे जाओ")
+        val HOME_PHRASES = setOf("go home", "home", "home screen", "go to home screen", "go to home", "home pe jao", "home par jao", "होम", "होम पर जाओ")
+        val RECENTS_PHRASES = setOf("recent apps", "recents", "show recent apps", "open recent apps", "recent", "haal ke apps", "हाल के ऐप्स")
+        val SCROLL_DOWN_PHRASES = setOf(
+            "scroll down", "scroll", "next page", "page down", "scroll more", "show more", "neeche scroll karo", "niche scroll karo",
+            "neeche jao", "niche jao", "neeche", "नीचे स्क्रॉल करो", "नीचे जाओ",
+        )
+        val SCROLL_UP_PHRASES = setOf("scroll up", "previous page", "page up", "upar scroll karo", "upar jao", "upar", "ऊपर स्क्रॉल करो", "ऊपर जाओ")
+        val TAP_PREFIXES = listOf("tap on ", "tap ", "click on ", "click ", "press ", "select ", "choose ", "touch ")
+        val TAP_SUFFIXES = listOf(" pe click karo", " par click karo", " pe tap karo", " par tap karo", " dabao", " daba do", " पर क्लिक करो", " दबाओ")
+        val OPEN_PREFIXES = listOf("open the app ", "open app ", "open ", "launch ")
+        val OPEN_SUFFIXES = listOf(" kholo", " khol do", " open karo", " chalu karo", " खोलो", " खोल दो", " चालू करो")
     }
 }

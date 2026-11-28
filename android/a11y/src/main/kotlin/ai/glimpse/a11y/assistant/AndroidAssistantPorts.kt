@@ -38,7 +38,16 @@ class AndroidAssistantPorts(
     private val glasses: ai.glimpse.a11y.glasses.GlassesHub? = null,
     /** The chat title of the focused message box right now (null when none is focused). */
     private val currentChat: () -> String? = { null },
+    /** Walking directions (OpenStreetMap + GPS + compass). */
+    private val walking: ai.glimpse.a11y.nav.WalkingNavigator? = null,
 ) : AssistantPorts {
+
+    override suspend fun startWalkingNavigation(destination: String): String =
+        walking?.start(destination) ?: super.startWalkingNavigation(destination)
+    override suspend fun stopWalkingNavigation(): String = walking?.stop() ?: super.stopWalkingNavigation()
+    override suspend fun walkingStatus(): String = walking?.status() ?: super.walkingStatus()
+    override suspend fun whereAmI(): String = walking?.whereAmI() ?: super.whereAmI()
+    override suspend fun openWalkingDirectionsInMaps(): String = walking?.openInMaps() ?: super.openWalkingDirectionsInMaps()
 
     override suspend fun recheckRecipient(expected: String): Boolean = currentChat() == expected
 

@@ -58,6 +58,8 @@ class GlimpseAccessibilityService : AccessibilityService() {
     private lateinit var deps: GlimpseA11yDependencies
     private lateinit var userData: GlimpseUserData
     private lateinit var uiDriver: AccessibilityUiDriver
+    private var phoneNavigator: ai.glimpse.a11y.phone.PhoneNavigator? = null
+    private var walkingNavigator: ai.glimpse.a11y.nav.WalkingNavigator? = null
     private lateinit var assistantFactory: AssistantFactory
     private lateinit var sosController: SosController
     private var cachedAssistant: Pair<Boolean, GlimpseAssistant>? = null
@@ -166,6 +168,13 @@ class GlimpseAccessibilityService : AccessibilityService() {
         )
 
         val nodeFinder = NodeFinder(labelCache = deps.labelCache)
+        val phone = ai.glimpse.a11y.phone.PhoneNavigator(this, uiDriver, nodeFinder)
+        phoneNavigator = phone
+        walkingNavigator = ai.glimpse.a11y.nav.WalkingNavigator(
+            applicationContext,
+            speak = { line -> speechOutput.speak(line, priority = SpeechPriority.ANSWER) },
+            log = { msg -> if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) android.util.Log.i("Glimpse", msg) },
+        ).also { ai.glimpse.a11y.nav.WalkingNavigator.current = it }
 
         controller = GlimpseServiceController(
             scope = serviceScope,
@@ -184,6 +193,7 @@ class GlimpseAccessibilityService : AccessibilityService() {
             snapshotProvider = { captureCurrentSnapshot(focusedSource = null) ?: lastFocusedSnapshot },
             assistantHandler = { invocation -> runAssistant(invocation, llmClient) },
             log = { msg -> if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) android.util.Log.i("Glimpse", msg) },
+            phoneNavigator = { cmd, snap, sensitive -> phone.handle(cmd, snap, sensitive) },
         )
         deps.warmUp()
         android.util.Log.i("Glimpse", "service: connected (llm=${deps.hasLlmKey()}, wake=${ai.glimpse.a11y.wake.WakeWordStore.forApp(this).enabled})")
@@ -218,6 +228,7 @@ class GlimpseAccessibilityService : AccessibilityService() {
             connectedApis = assistantFactory::connectedApis,
             glasses = glassesHub,
             currentChat = { focusedField(null)?.conversationWith },
+            walking = walkingNavigator,
         )
         val snapshot = invocation.snapshot
         val screen = ScreenContext(
@@ -283,6 +294,7 @@ class GlimpseAccessibilityService : AccessibilityService() {
                 if (controller.isPinSilence) return
                 val pkg = event.packageName?.toString() ?: return
                 val text = event.text.joinToString(" ") { it.toString() }
+                phoneNavigator?.recordNotification(pkg, text)
                 DeliveryAnnouncer.announce(pkg, text)?.let { speechOutput.speak(it, priority = SpeechPriority.SYSTEM) }
             }
         }
@@ -320,6 +332,9 @@ class GlimpseAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        walkingNavigator?.shutdown()
+        walkingNavigator = null
+        ai.glimpse.a11y.nav.WalkingNavigator.current = null
         glassesHub?.stop()
         glassesHub = null
         ai.glimpse.a11y.wake.GlimpseControllerHolder.controller = null

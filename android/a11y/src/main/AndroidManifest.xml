@@ -7,6 +7,7 @@
 
     <!-- "Hey Glimpse" wake word: opt-in, on-device only, shown as an ongoing notification. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
@@ -68,6 +69,10 @@
             android:noHistory="true"
             android:screenOrientation="portrait"
             android:taskAffinity="ai.glimpse.look" />
+        <service
+            android:name="ai.glimpse.a11y.nav.NavigationService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
     </application>
 
 </manifest>

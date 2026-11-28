@@ -63,6 +63,8 @@ class GlimpseAssistantTest {
         var looked: PerceptionQueryKind? = null
         var watching: WatchTarget? = null
         var chatNow: String? = "Priya"
+        val walkingTo = mutableListOf<String>()
+        override suspend fun startWalkingNavigation(destination: String): String { walkingTo += destination; return "Walking to $destination." }
         override suspend fun recheckRecipient(expected: String) = chatNow == expected
         override suspend fun say(text: String) { said += text }
         override suspend fun earcon(earcon: AgentEarcon) {}
@@ -223,6 +225,14 @@ class GlimpseAssistantTest {
         val shop = ScreenContext("com.grofers.customerapp", ScreenNode(ScreenRect(0, 0, 1, 1), children = listOf(ScreenNode(ScreenRect(0, 0, 1, 1), text = "Black Friday sale"), ScreenNode(ScreenRect(0, 0, 1, 1), text = "Amul Taaza ₹68"))), false, null)
         val reply = assistant().handle("Check this payment.", null, shop, Ports())
         assertTrue(reply.startsWith("This doesn't look like a payment screen."), reply)
+    }
+
+    @Test
+    fun `take me to a saved place guides there, anywhere else starts walking directions`() = runTest {
+        val ports = Ports()
+        assertEquals("Walking to india gate.", assistant().handle("Take me to India Gate", null, noScreen, ports))
+        assertEquals("Walking to the nearest chemist.", assistant().handle("Navigate to the nearest chemist", null, noScreen, ports))
+        assertEquals(listOf("india gate", "the nearest chemist"), ports.walkingTo)
     }
 
     @Test
