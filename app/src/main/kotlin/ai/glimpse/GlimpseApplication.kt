@@ -124,6 +124,12 @@ class GlimpseApplication : Application(), GlimpseA11yDependenciesProvider {
 
         override fun hasLlmKey(): Boolean = geminiEndpoint.isConfigured
 
+        // Fetches and caches the Vertex AI access token (about 1-2 s) before anyone speaks.
+        override fun warmUp() {
+            if (!geminiEndpoint.isConfigured) return
+            appScope.launch { runCatching { geminiEndpoint.target(modelConfig.tts, "streamGenerateContent") } }
+        }
+
         override fun cloudVoice(): ai.glimpse.llm.CloudVoice? = this@GlimpseApplication.cloudVoice()
 
         override fun speechSpeed(): Float = cloudSettings.speechSpeed

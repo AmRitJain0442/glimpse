@@ -17,12 +17,21 @@ import java.util.concurrent.TimeUnit
 interface CloudVoice {
     val label: String
     suspend fun synthesize(text: String, languageTag: String?): SpeechAudio?
+
+    /**
+     * Delivers audio in pieces as it is generated, so playback can start on the first one.
+     * Returns false if nothing was produced. Voices without streaming deliver one piece.
+     */
+    suspend fun synthesizeStreaming(text: String, languageTag: String?, onChunk: (SpeechAudio) -> Unit): Boolean =
+        synthesize(text, languageTag)?.let { onChunk(it); true } ?: false
 }
 
 /** Gemini TTS (prebuilt Gemini voices) via Vertex AI or the Gemini API. */
 class GeminiCloudVoice(private val synth: GeminiSpeechSynthesizer, private val voiceName: () -> String) : CloudVoice {
     override val label: String get() = "Gemini voice ${voiceName()}"
     override suspend fun synthesize(text: String, languageTag: String?) = synth.synthesize(text, languageTag)
+    override suspend fun synthesizeStreaming(text: String, languageTag: String?, onChunk: (SpeechAudio) -> Unit) =
+        synth.synthesizeStreaming(text, languageTag, onChunk)
 }
 
 /**

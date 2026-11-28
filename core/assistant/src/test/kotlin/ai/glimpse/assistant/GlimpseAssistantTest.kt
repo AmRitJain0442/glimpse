@@ -219,6 +219,13 @@ class GlimpseAssistantTest {
     }
 
     @Test
+    fun `check this payment on a shopping screen says it isn't a payment screen`() = runTest {
+        val shop = ScreenContext("com.grofers.customerapp", ScreenNode(ScreenRect(0, 0, 1, 1), children = listOf(ScreenNode(ScreenRect(0, 0, 1, 1), text = "Black Friday sale"), ScreenNode(ScreenRect(0, 0, 1, 1), text = "Amul Taaza ₹68"))), false, null)
+        val reply = assistant().handle("Check this payment.", null, shop, Ports())
+        assertTrue(reply.startsWith("This doesn't look like a payment screen."), reply)
+    }
+
+    @Test
     fun `a chat switched during the stop window sends nothing to anyone`() = runTest {
         val chat = ScreenContext("com.whatsapp", null, false, FocusedField("WhatsApp", true, "Message", "Priya"))
         val ports = Ports(listOf("send", null)).apply { chatNow = "Someone else" }

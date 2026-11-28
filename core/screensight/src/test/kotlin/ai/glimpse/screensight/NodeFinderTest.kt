@@ -44,6 +44,17 @@ class NodeFinderTest {
     }
 
     @Test
+    fun `a label starting with a separator is spoken cleanly`() = runTest {
+        val root = ScreenNode(
+            bounds = ScreenRect(0, 0, 1080, 2400),
+            children = listOf(ScreenNode(bounds = ScreenRect(200, 100, 880, 200), contentDescription = "​, Search \"stationery\"", isClickable = true)),
+        )
+        val result = NodeFinder().find(NodeFindInput("search", "com.grofers.customerapp", 1L, root, 1080, 2400, emptyList()))
+        assertTrue(result.found)
+        assertTrue(result.spokenReply.startsWith("Search"), result.spokenReply)
+    }
+
+    @Test
     fun `finds unlabelled control via cached label`() = runTest {
         val cache = InMemoryLabelCache()
         val addBtn = ScreenNode(

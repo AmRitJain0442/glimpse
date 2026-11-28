@@ -185,6 +185,7 @@ class GlimpseAccessibilityService : AccessibilityService() {
             assistantHandler = { invocation -> runAssistant(invocation, llmClient) },
             log = { msg -> if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) android.util.Log.i("Glimpse", msg) },
         )
+        deps.warmUp()
         android.util.Log.i("Glimpse", "service: connected (llm=${deps.hasLlmKey()}, wake=${ai.glimpse.a11y.wake.WakeWordStore.forApp(this).enabled})")
 
         // "Hey Glimpse": the wake-word listener reaches the controller through this holder.

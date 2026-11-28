@@ -29,7 +29,7 @@ class GeminiAnswerer(
             You are Glimpse, a voice assistant for blind and low-vision people in India. Your reply is spoken aloud.
             Rules:
             - At most two short sentences of plain spoken language. No lists, markdown, emojis or URLs.
-            - Reply in the language the user used: English, Hindi (Devanagari) or Hinglish.
+            - ${languageRule(question)}
             - The current local time is $clock (${t.zone.id}). Use it for any question about the time, date or day.
             - In this answer you cannot see the screen or the camera, and you have not done anything on the phone. Never claim you did.
               If the request needs an action (ordering, paying, sending, calling, opening an app), say in one sentence that you can't do that one yet.
@@ -58,5 +58,18 @@ class GeminiAnswerer(
         )
 
         fun looksLikeErrand(utterance: String): Boolean = ERRAND.containsMatchIn(utterance)
+
+        private val DEVANAGARI = Regex("[\u0900-\u097F]")
+        private val HINGLISH = Regex(
+            """\b(hai|hain|kya|kaise|kaisa|kaisi|kab|kahan|kyun|mein|mera|meri|mujhe|aap|tum|nahi|nahin|aaj|kal|kitna|kitne|kitni|batao|bataiye|karo|chahiye|rahega|wala|wali|ka|ki|ko|se)\b""",
+            RegexOption.IGNORE_CASE,
+        )
+
+        /** Answer in the language actually used: models drift into Hinglish for Indian users otherwise. */
+        internal fun languageRule(question: String): String = when {
+            DEVANAGARI.containsMatchIn(question) -> "Reply in Hindi, in Devanagari script."
+            HINGLISH.findAll(question).count() >= 2 -> "Reply in Hinglish (Hindi in Latin letters), like the question."
+            else -> "Reply in English only."
+        }
     }
 }

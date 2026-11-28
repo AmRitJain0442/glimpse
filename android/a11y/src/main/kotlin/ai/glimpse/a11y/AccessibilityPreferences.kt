@@ -118,6 +118,9 @@ interface GlimpseA11yDependencies {
     /** True once a Gemini key is configured (errands, look, recovery need it). */
     fun hasLlmKey(): Boolean = false
 
+    /** Sign in to the cloud ahead of the first request, so the first answer isn't the slow one. */
+    fun warmUp() {}
+
     /** Official API / MCP connections (Swiggy Instamart OAuth, BBPS aggregator). */
     val errandConnections: ai.glimpse.a11y.assistant.ErrandConnections
         get() = ai.glimpse.a11y.assistant.NoErrandConnections

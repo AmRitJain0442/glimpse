@@ -4,6 +4,9 @@ import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.roundToInt
 
+/** Separators and invisible characters (zero-width spaces) before a label's first real character. */
+private val LEADING_JUNK = Regex("""^[^\p{L}\p{N}"“'(₹]+""")
+
 data class NodeFindInput(
     val query: String,
     val packageName: String,
@@ -102,10 +105,11 @@ class NodeFinder(
         }
 
         val match = focusOrder[bestMatchIndex]
+        // Labels joined from an empty text and a description start with ", " (seen on Blinkit).
         val displayLabel = PrivacyGuard.redactText(
             text = match.resolvedLabel.orEmpty(),
             isSensitiveScreen = privacy.isSensitive,
-        )
+        ).replace(LEADING_JUNK, "").trimEnd(',', ';', '|', ' ')
         val bounds = match.indexed.node.bounds
         val region = describeRegion(bounds, input.screenWidth, input.screenHeight)
         val clock = describeClockFace(bounds, input.screenWidth, input.screenHeight)

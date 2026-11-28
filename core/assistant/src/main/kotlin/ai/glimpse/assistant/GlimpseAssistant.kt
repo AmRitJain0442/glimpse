@@ -233,6 +233,11 @@ class GlimpseAssistant(
 
     private fun checkPayment(screen: ScreenContext): String {
         val confirmation = PspConfirmationParser.parse(screen.packageName, screen.root)
+        val knownPaymentApp = PspConfirmationParser.pspNameFor(screen.packageName) != "The payment app"
+        // Shopping screens are full of prices, so only a payee name or UPI ID makes it a payment screen.
+        if (!knownPaymentApp && confirmation.verifiedPayeeName == null && confirmation.vpa == null) {
+            return "This doesn't look like a payment screen. Open the payment in your UPI app, on the screen that shows who you're paying, and ask again."
+        }
         val verdict = upiGuardian.check(UpiPaymentAttempt(intendedPayee = null, payeeSource = PayeeSource.UNKNOWN, confirmation = confirmation))
         deps.witc.record(TaskEvent(deps.today(), TaskKind.UPI_CHECK, TaskResult.SUCCEEDED))
         return verdict.spoken
