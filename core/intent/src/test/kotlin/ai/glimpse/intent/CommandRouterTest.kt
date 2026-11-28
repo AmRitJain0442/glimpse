@@ -90,4 +90,24 @@ class CommandRouterTest {
         assertEquals(VoiceCommand.WhatsOnScreen, router.route(result.cleanText))
         assertEquals(false, cloudCalled)
     }
+
+    @Test
+    fun `phone navigation commands in English, Hinglish and Hindi`() {
+        val r = CommandRouter()
+        assertEquals(VoiceCommand.OpenApp("whatsapp"), r.route("Open WhatsApp."))
+        assertEquals(VoiceCommand.OpenApp("whatsapp"), r.route("WhatsApp kholo"))
+        assertEquals(VoiceCommand.OpenApp("यूट्यूब"), r.route("यूट्यूब खोलो"))
+        assertEquals(VoiceCommand.Tap("checkout"), r.route("Tap on Checkout"))
+        assertEquals(VoiceCommand.Tap("search"), r.route("search button dabao"))
+        assertEquals(VoiceCommand.Scroll(down = true), r.route("Scroll down"))
+        assertEquals(VoiceCommand.Scroll(down = true), r.route("neeche scroll karo"))
+        assertEquals(VoiceCommand.Scroll(down = false), r.route("page up"))
+        assertEquals(VoiceCommand.GoBack, r.route("Go back."))
+        assertEquals(VoiceCommand.GoBack, r.route("वापस जाओ"))
+        assertEquals(VoiceCommand.GoHome, r.route("go home"))
+        assertEquals(VoiceCommand.RecentApps, r.route("recent apps"))
+        assertEquals(VoiceCommand.ReadNotifications, r.route("Read my notifications"))
+        assertTrue(r.route("Open it in Google Maps") is VoiceCommand.Unsupported, "an assistant request, not an app")
+        assertTrue(r.route("Navigate to India Gate") is VoiceCommand.Unsupported)
+    }
 }

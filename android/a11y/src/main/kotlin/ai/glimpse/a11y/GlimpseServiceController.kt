@@ -83,6 +83,8 @@ class GlimpseServiceController(
     private val assistantHandler: (suspend (AssistantInvocation) -> Unit)? = null,
     /** Event-type diagnostics only (never transcripts, screen text or audio). */
     private val log: (String) -> Unit = {},
+    /** Moving around the phone by voice: open, tap, scroll, back, home, recents, notifications. */
+    private val phoneNavigator: (suspend (VoiceCommand, CurrentScreenSnapshot?, Boolean) -> String?)? = null,
 ) {
     private val stateLock = Any()
     private var timeoutJob: Job? = null
@@ -649,6 +651,21 @@ class GlimpseServiceController(
                     targetQuery = command.targetQuery.takeIf { readback == null },
                     isSensitiveScreen = isSensitiveScreen,
                 )
+            }
+            is VoiceCommand.OpenApp, is VoiceCommand.Tap, is VoiceCommand.Scroll,
+            VoiceCommand.GoBack, VoiceCommand.GoHome, VoiceCommand.RecentApps, VoiceCommand.ReadNotifications -> {
+                val reply = phoneNavigator?.invoke(command, snapshot, isSensitiveScreen) ?: "I can't control the phone from here."
+                log("phone: ${command::class.simpleName}")
+                speechOutput.speak(listOfNotNull(readback, reply).joinToString(" "), priority = SpeechPriority.ANSWER)
+                runCatching {
+                    auditLogger.logVoiceCommand(
+                        command = "phone_${command::class.simpleName?.lowercase()}",
+                        provider = providerName,
+                        latencyMs = latencyMs,
+                        packageName = snapshot?.packageName,
+                        isSensitiveScreen = isSensitiveScreen,
+                    )
+                }
             }
             is VoiceCommand.Unsupported -> {
                 speechOutput.speak(listOfNotNull(readback, command.spokenReply).joinToString(" "), priority = SpeechPriority.ANSWER)

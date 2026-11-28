@@ -24,10 +24,14 @@ dependencies {
     api(project(":core:policy"))
     api(project(":core:perception"))
     implementation(libs.kotlinx.coroutines.core)
+    // Walking navigation: OpenStreetMap place search (Nominatim) and walking routes (OSRM foot).
+    implementation(libs.okhttp)
+    implementation(libs.kotlinx.serialization.json)
 
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit5.api)
     testRuntimeOnly(libs.junit5.engine)
     testRuntimeOnly(libs.junit.platform.launcher)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.okhttp.mockwebserver)
 }

@@ -64,6 +64,18 @@ Your next push-to-talk after a question ("Say confirm order") answers that quest
 | If the cloud voice takes more than 6 s or fails, the phone's own voice speaks instead; never silent | `AndroidSpeechOutput.TtsHolder` | ✅ · 📱 |
 | Wake word on the glasses, connected (speech goes to the phone) and on their own (standalone brain) | `glasses/ml2/GlassesWakeWord.kt`, `LinkMessage.WakeUtterance`, `StandaloneBrain.submitWakeUtterance` | ✅ link and brain (tested) · 📱 on ML2 |
 
+## Getting around by voice
+
+| Feature | Where | Status |
+|---|---|---|
+| Phone navigation: "open WhatsApp" / "WhatsApp kholo", "tap Checkout", "scroll down", "go back", "go home", "recent apps" (English, Hinglish, Hindi) | `core/intent/CommandRouter.kt`, `android/a11y/phone/PhoneNavigator.kt` | ✅ parsing and matching (tested) · 📱 device run pending |
+| Voice taps never press Pay, Send, Place order, Delete, PIN… and nothing is pressed on banking/UPI/password screens | `core/screensight/TapGuard.kt` | ✅ |
+| "Read my notifications": recent notifications by app, no AI involved; one-time codes and banking/UPI content never read aloud | `core/screensight/PhoneNavigationSupport.kt` (`NotificationReader`) | ✅ · 📱 |
+| Walking navigation from a spoken place: "navigate to India Gate", "nearest chemist ka rasta batao", "इंडिया गेट ले चलो" | `core/assist/navigation/*`, `android/a11y/nav/WalkingNavigator.kt` | ✅ engine (tested) · 📱 device run pending |
+| Turn-by-turn in clock-face or compass terms, each turn announced ~80 m, ~25 m and "now"; off-route re-routing; arrival; "how far", "where am I", "stop navigation", "open it in Google Maps" | `RouteGuide`, `WalkingNavigator` | ✅ · 📱 |
+| Map data from OpenStreetMap (Nominatim places, OSRM foot routes): only the destination and coordinates are sent, with a generic app User-Agent. The Gemini credential is never used for maps | `OsmNavigationClient.kt` | ✅ |
+| Always says it's a guide, not a replacement for the cane, and never says when it's safe to cross | `RouteGuide.start` | ✅ |
+
 ## Interaction, trust and safety (PRD §4, §5, §9)
 
 | Feature | Where | Status |

@@ -33,6 +33,13 @@ sealed interface AssistantRequest {
     data object CostQuery : AssistantRequest
     data object PairGlasses : AssistantRequest
 
+    // --- Walking navigation --------------------------------------------------------------
+    data class Navigate(val destination: String) : AssistantRequest
+    data object StopNavigation : AssistantRequest
+    data object NavigationStatus : AssistantRequest
+    data object WhereAmI : AssistantRequest
+    data object OpenInMaps : AssistantRequest
+
     /** Everything else: compose or a compiled errand. */
     data class Freeform(val utterance: String) : AssistantRequest
 }
@@ -70,6 +77,19 @@ class AssistantGrammar(private val perception: PerceptionRouter = PerceptionRout
         WatcherSet.parseRequest(raw)?.takeIf { starts("tell me when", "buzz when", "watch for", "batana jab") || has("wali bus", "aaye to batana") }
             ?.let { return AssistantRequest.ArmWatcher(it) }
         if (eq("stop watching", "cancel watch", "watch band karo")) return AssistantRequest.DisarmWatchers
+
+        if (eq("stop navigation", "end navigation", "cancel navigation", "stop directions", "stop walking directions", "navigation band karo", "rasta band karo", "नेविगेशन बंद करो"))
+            return AssistantRequest.StopNavigation
+        if (eq("where am i", "where am i now", "what's my location", "whats my location", "my location", "main kahan hoon", "main kaha hu", "mai kaha hu", "मैं कहाँ हूँ", "मैं कहां हूं"))
+            return AssistantRequest.WhereAmI
+        if (eq("how far", "how far is it", "how much further", "next turn", "what's next", "whats next", "where do i turn", "directions status", "kitna door hai", "aur kitna", "agla mod", "कितनी दूर है", "अगला मोड़"))
+            return AssistantRequest.NavigationStatus
+        if (eq("open in google maps", "open it in google maps", "open in maps", "show in google maps", "google maps mein kholo", "maps mein kholo"))
+            return AssistantRequest.OpenInMaps
+        Regex("""^(?:navigate to|navigation to|start navigation to|directions to|give me directions to|get me directions to|walk me to|walking directions to|how do i get to|how do i reach|how can i reach|i want to go to|show me the way to)\s+(.+)$""")
+            .find(t)?.let { return AssistantRequest.Navigate(it.groupValues[1].trim()) }
+        Regex("""^(.+?)\s+(?:ka rasta batao|ka rasta bataiye|ka rasta|tak le chalo|le chalo|kaise jaun|kaise jaaun|kaise jaye|jaana hai|jana hai|का रास्ता बताओ|का रास्ता|तक ले चलो|ले चलो|कैसे जाऊं|कैसे जाऊँ|जाना है)$""")
+            .find(t)?.let { return AssistantRequest.Navigate(it.groupValues[1].trim()) }
 
         Regex("""^(?:mark this spot as|mark this as|remember this spot as|save this place as)\s+(.+)$""").find(t)?.let { return AssistantRequest.MarkSpot(it.groupValues[1]) }
         Regex("""^(?:take me (?:back )?to|guide me to|where is my)\s+(.+?)(?:\s+spot)?$""").find(t)?.let { m ->

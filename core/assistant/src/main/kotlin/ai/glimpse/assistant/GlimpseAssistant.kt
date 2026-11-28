@@ -77,6 +77,13 @@ interface AssistantPorts : ErrandConversation {
     suspend fun routeEnvironment(): RouteEnvironment
     suspend fun waitMs(ms: Long)
 
+    // --- Walking navigation (OpenStreetMap). Devices without it say so. -----------------
+    suspend fun startWalkingNavigation(destination: String): String = "Walking directions aren't available on this device yet."
+    suspend fun stopWalkingNavigation(): String = "No walking directions are running."
+    suspend fun walkingStatus(): String = "No walking directions are running. Say: navigate to, and a place."
+    suspend fun whereAmI(): String = "I can't tell where you are on this device."
+    suspend fun openWalkingDirectionsInMaps(): String = "Google Maps isn't available here."
+
     /** Opens pairing for AI glasses (phone side). Devices without glasses support say so. */
     suspend fun pairGlasses(): String = "Glasses aren't supported on this device yet."
 }
@@ -181,9 +188,19 @@ class GlimpseAssistant(
             deps.spots.mark(SpotPin(request.label, fix.lat, fix.lon, System.currentTimeMillis()))
         }
         is AssistantRequest.GoToSpot -> {
+            // A place you saved ("front door") gets the last-metres guide; anywhere else, walking directions.
+            if (!deps.spots.has(request.label)) return ports.startWalkingNavigation(request.label)
             val fix = ports.currentLocation() ?: return "I can't get your location right now."
             deps.spots.guidance(request.label, fix.lat, fix.lon, ports.headingDegrees(), fix.accuracyMetres)
         }
+        is AssistantRequest.Navigate -> {
+            lastActivity = "start walking directions"
+            ports.startWalkingNavigation(request.destination)
+        }
+        AssistantRequest.StopNavigation -> ports.stopWalkingNavigation()
+        AssistantRequest.NavigationStatus -> ports.walkingStatus()
+        AssistantRequest.WhereAmI -> ports.whereAmI()
+        AssistantRequest.OpenInMaps -> ports.openWalkingDirectionsInMaps()
         is AssistantRequest.ChangeCheck -> ChangeVerifier.parse(request.utterance)?.let { ChangeVerifier.verify(it).spoken }
             ?: "Say it like: I gave 500 for 320."
         is AssistantRequest.LifeLogStatement -> {
