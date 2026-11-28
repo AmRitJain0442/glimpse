@@ -65,6 +65,12 @@ interface AssistantPorts : ErrandConversation {
     suspend fun disarmWatchers()
     suspend fun insertIntoFocusedField(text: String): Boolean
     suspend fun pressSend(): Boolean
+    /**
+     * Right before sending: is the chat on screen still [expected]? The user (or an incoming
+     * call) can switch chats during the stop window; a message must never go to someone other
+     * than the recipient that was read back.
+     */
+    suspend fun recheckRecipient(expected: String): Boolean = true
     suspend fun openLink(url: String): Boolean
     suspend fun currentLocation(): GeoFix?
     suspend fun headingDegrees(): Double?
@@ -380,6 +386,11 @@ class GlimpseAssistant(
         }
         val send = session.windowElapsed()
         if (send !is ComposeEvent.Send) return send.spoken
+        val readBackTo = field.conversationWith
+        if (readBackTo != null && !ports.recheckRecipient(readBackTo)) {
+            log(AuditKind.ACTION) { put("action", "message_blocked_recipient_changed"); put("app", field.appName) }
+            return "The chat changed, so I didn't send it. Nothing sent to anyone. Open $readBackTo's chat and ask again."
+        }
         if (!ports.insertIntoFocusedField(send.text)) return "I couldn't type into ${field.appName}. Nothing sent."
         if (!ports.pressSend()) return "Typed it, but couldn't press send. Check ${field.appName}."
         deps.journal.record(send.spoken)

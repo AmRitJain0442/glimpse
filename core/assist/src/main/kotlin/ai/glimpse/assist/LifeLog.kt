@@ -40,9 +40,9 @@ object LifeLogParser {
     private val TOOK = Regex("""(?i)\b(?:took|taken|had)\s+(?:my\s+)?([\p{L}][\p{L}\d\- ]{1,30}?)(?:\s+(?:tablet|pill|dose))?(?=[,.]|$|\s+and\b)""")
     private val TOOK_HI = Regex("""(?i)\b([\p{L}][\p{L}\d\-]{1,20})\s+(?:li|le li|kha li|ली|ले ली|खा ली)\b""")
     private val GAVE = Regex("""(?i)\b(?:gave|paid|lent)\s+([\p{L}]+)\s+(?:₹|rs\.?\s*)?(\d[\d,]*)(?:\s+(?:rupees?|rs))?(?:\s+for\s+(.+?))?[.]?$""")
-    private val GAVE_HI = Regex("""(?i)^([\p{L}]+)\s+(?:ko|को)\s+(\d[\d,]*)\s*(?:rupaye|रुपये)?\s*(?:diye|diya|दिए|दिया)(?:\s+(.+?)\s+(?:ke liye|के लिए))?""")
+    private val GAVE_HI = Regex("""(?i)^([\p{L}\p{M}]+)\s+(?:ko|को)\s+(\d[\d,]*)\s*(?:rupaye|रुपये)?\s*(?:diye|diya|दिए|दिया)(?:\s+(.+?)\s+(?:ke liye|के लिए))?""")
     private val GOT = Regex("""(?i)\b(?:got|received|borrowed)\s+(?:₹|rs\.?\s*)?(\d[\d,]*)\s+(?:rupees\s+)?from\s+([\p{L}]+)(?:\s+for\s+(.+?))?[.]?$""")
-    private val GOT_HI = Regex("""(?i)^([\p{L}]+)\s+(?:se|से)\s+(\d[\d,]*)\s*(?:rupaye|रुपये)?\s*(?:mile|mila|liye|मिले|लिए)""")
+    private val GOT_HI = Regex("""(?i)^([\p{L}\p{M}]+)\s+(?:se|से)\s+(\d[\d,]*)\s*(?:rupaye|रुपये)?\s*(?:mile|mila|liye|मिले|लिए)""")
 
     fun parse(utterance: String, now: LocalDateTime): List<LifeLogEntry> {
         val text = TextNormalizer.asciiDigits(utterance.trim())
@@ -79,7 +79,8 @@ class LifeLog {
     /** "How much did I give Raju this month?" */
     fun ledgerAnswer(person: String, month: YearMonth): String {
         val rows = all().filterIsInstance<LifeLogEntry.Ledger>()
-            .filter { YearMonth.from(it.at) == month && TextNormalizer.similarity(it.person, person) >= 0.85 }
+            // "रवि" (said in Hindi) and "Ravi" (asked in English) are the same person.
+            .filter { YearMonth.from(it.at) == month && TextNormalizer.similarity(TextNormalizer.romanize(it.person), TextNormalizer.romanize(person)) >= 0.85 }
         if (rows.isEmpty()) return "Nothing noted with $person this month."
         val given = rows.filter { it.given }.sumOf { it.amount.value }
         val got = rows.filter { !it.given }.sumOf { it.amount.value }

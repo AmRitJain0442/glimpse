@@ -45,7 +45,8 @@ class AssistantGrammar(private val perception: PerceptionRouter = PerceptionRout
 
     fun parse(utterance: String): AssistantRequest {
         val raw = utterance.trim()
-        val t = TextNormalizer.normalize(raw)
+        // Speech-to-text often ends a sentence with "." ("Send SOS."): never let that defeat a match.
+        val t = TextNormalizer.normalize(raw).trimEnd('.', ' ')
         fun eq(vararg p: String) = p.any { t == TextNormalizer.normalize(it) }
         fun starts(vararg p: String) = p.any { t.startsWith(TextNormalizer.normalize(it)) }
         fun has(vararg p: String) = p.any { (" $t ").contains(" " + TextNormalizer.normalize(it) + " ") }
@@ -80,10 +81,10 @@ class AssistantGrammar(private val perception: PerceptionRouter = PerceptionRout
         if (Regex("""^i gave \d+ for \d+""").containsMatchIn(TextNormalizer.asciiDigits(t))) return AssistantRequest.ChangeCheck(raw)
 
         Regex("""^how much did i (?:give|pay|lend)\s+([\p{L}]+)""").find(t)?.let { return AssistantRequest.LedgerQuery(it.groupValues[1]) }
-        Regex("""^([\p{L}]+)\s+ko\s+kitne\s+(?:paise\s+)?diye""").find(t)?.let { return AssistantRequest.LedgerQuery(it.groupValues[1]) }
+        Regex("""^([\p{L}\p{M}]+)\s+(?:ko|को)\s+(?:kitne|कितने)\s+(?:paise\s+|पैसे\s+)?(?:diye|दिए|दिये)""").find(t)?.let { return AssistantRequest.LedgerQuery(it.groupValues[1]) }
         if (eq("what was my last sugar", "last sugar reading", "sugar kitni thi")) return AssistantRequest.LastSugar
         if (Regex("""^(sugar|glucose|bp|blood pressure|weight|wazan|took|gave|got|received|lent|शुगर|बीपी)\b""").containsMatchIn(t) ||
-            Regex("""^[\p{L}]+\s+(ko\s+\d+|se\s+\d+)""").containsMatchIn(TextNormalizer.asciiDigits(t))) return AssistantRequest.LifeLogStatement(raw)
+            Regex("""^[\p{L}\p{M}]+\s+((?:ko|को)\s+\d+|(?:se|से)\s+\d+)""").containsMatchIn(TextNormalizer.asciiDigits(t))) return AssistantRequest.LifeLogStatement(raw)
 
         if (Regex("""(spend|spent|kharcha|kharch)""").containsMatchIn(t) && Regex("""(month|week|mahine|इस महीने)""").containsMatchIn(t)) return AssistantRequest.SpendQuery(raw)
 

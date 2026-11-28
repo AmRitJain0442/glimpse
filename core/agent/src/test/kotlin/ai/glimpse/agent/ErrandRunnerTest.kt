@@ -225,6 +225,15 @@ class ErrandRunnerTest {
     }
 
     @Test
+    fun `cancel in answer to a clarifying question ends the errand, never becomes a name`() = runTest {
+        val spec = milkBread.copy(ambiguities = listOf("bread brand"))
+        val exec = FakeExecutor(checkouts = ArrayDeque(listOf(afterTip)))
+        val outcome = runner(exec).run(spec, env, FakeConversation(mutableListOf("Cancel.")))
+        assertEquals("Okay, cancelled. Nothing was ordered.", (outcome as ErrandOutcome.Cancelled).spoken)
+        assertEquals(0, exec.submitCalls)
+    }
+
+    @Test
     fun `no receipt is reported honestly and still counts toward caps`() = runTest {
         val ledger = SpendLedger(InMemorySpendStore()) { LocalDate.of(2026, 11, 27) }
         val exec = FakeExecutor(checkouts = ArrayDeque(listOf(afterTip)), receipt = false)

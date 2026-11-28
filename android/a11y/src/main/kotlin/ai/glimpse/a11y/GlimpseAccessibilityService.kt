@@ -91,6 +91,9 @@ class GlimpseAccessibilityService : AccessibilityService() {
 
         audioCapture = AndroidAudioCapture(applicationContext, serviceScope)
         speechOutput = AndroidSpeechOutput.create(applicationContext)
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            speechOutput.debugLog = { msg -> android.util.Log.i("Glimpse", msg) }
+        }
         speechOutput.setCloudVoice({ deps.cloudVoice() }, { deps.speechSpeed() })
         val volumeAdjuster = AndroidVolumeAdjuster(applicationContext)
         val auditLogger = ScreenSightAuditLogger(deps.auditLog)
@@ -213,6 +216,7 @@ class GlimpseAccessibilityService : AccessibilityService() {
             userData = userData,
             connectedApis = assistantFactory::connectedApis,
             glasses = glassesHub,
+            currentChat = { focusedField(null)?.conversationWith },
         )
         val snapshot = invocation.snapshot
         val screen = ScreenContext(

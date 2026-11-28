@@ -118,7 +118,10 @@ class ErrandRunner(
 
         // 2. Clarify (at most two questions).
         for ((question, ambiguity) in ClarificationPlanner.questions(spec).zip(spec.ambiguities)) {
-            val answer = conversation.ask(question, s.confirmTimeoutMs) ?: return ErrandOutcome.Cancelled("Okay, I've stopped. Nothing was ordered.")
+            val nothing = if (intent == Intent.BILL_PAY || intent == Intent.PHONE_RECHARGE) "Nothing was paid." else "Nothing was ordered."
+            val answer = conversation.ask(question, s.confirmTimeoutMs) ?: return ErrandOutcome.Cancelled("Okay, I've stopped. $nothing")
+            // "cancel" or "stop" answers the question by ending the errand, never as a provider or item name.
+            if (isCancelReply(answer)) return ErrandOutcome.Cancelled("Okay, cancelled. $nothing")
             spec = refiner.refine(spec, ambiguity, answer)
         }
         if (ClarificationPlanner.leftover(initialSpec) > 0) {
@@ -330,4 +333,11 @@ class ErrandRunner(
     }
 
     private fun rupees(p: Paise) = "₹${IndianCurrencyFormatter.formatPaiseAsRupees(p.value)}"
+
+    private fun isCancelReply(answer: String): Boolean =
+        ai.glimpse.common.TextNormalizer.normalize(answer).trimEnd('.', ' ') in CANCEL_REPLIES
+
+    private companion object {
+        val CANCEL_REPLIES = setOf("cancel", "cancel it", "stop", "no", "never mind", "nevermind", "leave it", "rehne do", "mat karo", "band karo", "cancel karo", "रहने दो", "मत करो", "कैंसल")
+    }
 }

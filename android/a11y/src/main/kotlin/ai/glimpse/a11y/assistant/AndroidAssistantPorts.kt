@@ -36,7 +36,11 @@ class AndroidAssistantPorts(
     private val connectedApis: () -> Set<String>,
     /** Connected AI glasses, if any: then they are the camera and the compass. */
     private val glasses: ai.glimpse.a11y.glasses.GlassesHub? = null,
+    /** The chat title of the focused message box right now (null when none is focused). */
+    private val currentChat: () -> String? = { null },
 ) : AssistantPorts {
+
+    override suspend fun recheckRecipient(expected: String): Boolean = currentChat() == expected
 
     override suspend fun say(text: String) = speech.speak(text, priority = SpeechPriority.ANSWER)
 

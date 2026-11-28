@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only. android.permission.DUMP is held by the adb shell, never by ordinary apps,
+     so nothing else on the phone can send these commands. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <receiver
+            android:name="ai.glimpse.debug.DebugCommandReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="ai.glimpse.debug.ASK" />
+                <action android:name="ai.glimpse.debug.AUDIO" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

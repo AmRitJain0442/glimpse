@@ -82,7 +82,9 @@ class CommandRouter {
                 break
             }
         }
-        return cleaned
+        // "search button", "search bar", "cart icon": the control's name is what's on screen.
+        val withoutRole = cleaned.replace(Regex("""\s+(button|bar|icon|box|field|tab|option|link|key)$"""), "").trim()
+        return withoutRole.ifEmpty { cleaned }
     }
 
     private fun normalize(raw: String): String {

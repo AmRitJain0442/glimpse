@@ -401,6 +401,13 @@ class GlimpseServiceController(
         }
     }
 
+    /** A finished recording from a test harness: the same path as releasing push-to-talk. */
+    fun submitRecordedAudio(pcm: ByteArray) {
+        if (isPinSilence) return
+        activeVoiceCommandJob?.cancel()
+        activeVoiceCommandJob = scope.launch { processAudio(ai.glimpse.intent.AudioSource(pcm)) }
+    }
+
     /**
      * An utterance captured after the wake word (phone or glasses). It takes exactly the same
      * path as a push-to-talk release: transcription, pending question, reflexes, assistant.

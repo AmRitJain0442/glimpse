@@ -25,7 +25,7 @@ class GeminiAudioTranscriber(
                 model = models.flashLite,
                 systemInstruction = "Transcribe the speech exactly as spoken. The speaker may use English, Hindi or Hinglish " +
                     "(languages: ${languages.joinToString()}). Write Hindi words the way they were spoken: Devanagari for Hindi, " +
-                    "Latin letters for Hinglish. Output only the transcript, nothing else. If there is no speech, output nothing.",
+                    "Latin letters for Hinglish. Always write numbers and amounts as digits (500, not five hundred or पांच सौ). Output only the transcript, nothing else. If there is no speech, output nothing.",
                 // Gemini inlineData carries audio the same way it carries images.
                 messages = listOf(
                     LlmMessage(parts = listOf(LlmPart.Image("audio/wav", Base64.getEncoder().encodeToString(wav)))),

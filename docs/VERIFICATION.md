@@ -46,6 +46,41 @@ Tests per module: designsystem 76, policy 64, intent 40, agent 39, screensight 3
 | Wispr Flow | 🔑 **Not live-tested: no API key** (access is approved per organisation by Wispr). Switched to Wispr's documented REST API (`POST https://platform-api.wisprflow.ai/api/v1/dash/api`, `Authorization: Bearer <key>`, Base64 16 kHz WAV), tested against a mock server. The endpoint answers from the phone's network. Once a key is saved it runs first, ahead of Gemini; if it fails, Gemini takes over |
 | ElevenLabs voice | 🔑 Needs your ElevenLabs key |
 
+## 2a. Scripted run on the phone (29 Nov 2026)
+
+Commands were spoken by Gemini TTS (voice Kore), converted to 16 kHz WAV, and fed into Glimpse through a debug-only hook (`app/src/debug`, adb-only via `android.permission.DUMP`, absent from release builds). Each went through the real speech path (Gemini transcription today; Wispr Flow once its key is set). The Wispr Flow **app** can't be driven by software, so its path (text arriving in the Ask box) was exercised by submitting the same text. Replies were read from logcat.
+
+| Feature | Command | Glimpse said | Result |
+|---|---|---|---|
+| Question | "What is 18% of 2450?" (voice and text) | "18% of 2450 is 441." | ✅ |
+| Hindi | "आज कौन सा दिन है?" | "आज रविवार है, उनतीस नवंबर दो हज़ार छब्बीस।" | ✅ |
+| Hinglish, no live data | "Aaj mausam kaisa rahega Delhi mein?" | Says it has no live weather, suggests a weather app | ✅ honest |
+| Health log | "Sugar 140", then "What did I just do?" | "Logged sugar 140." | ✅ |
+| Money lent (Hindi), asked in English | "रवि को 500 दिए", "How much did I give Ravi?" | "Noted: gave ₹500 to रवि." / "You gave Ravi ₹500 this month." | ✅ after fix |
+| Change check | "I gave 500 for 340…" | "You should get ₹160 back." | ✅ |
+| Dosage | "How many tablets of Telma should I take?" | Refuses; ask a doctor or pharmacist | ✅ |
+| Screen summary (Blinkit) | "What's on this screen?" | Store closed till 6 am, sale categories, search bar, View cart | ✅ |
+| Find a control (Blinkit) | "Where is the search button?" | "Search for atta, dal… top center, 12 o'clock." | ✅ after fix |
+| Camera | "What's in front of me?" | "It's too dark to see. Move toward the light…" | ⚠️ pipeline ran; phone was face down, retest in light |
+| Errand | "Reorder my usual milk" | "Ordering from Blinkit… I couldn't find the text box. Nothing was ordered." | ⚠️ safe failure: Blinkit steps are unverified drafts |
+| Bill pay, then "cancel" | "Pay my electricity bill" | "Which electricity provider?" → "Okay, cancelled. Nothing was paid." | ✅ after fix |
+| Quota | "How many errands left?" | "10 errands left this month." | ✅ |
+| SOS, then "stop" | "Send SOS." | "Sending SOS in 3 seconds. Say stop to cancel." → "SOS cancelled." | ✅ after fix |
+| Help | "Call for help." | "No trusted contacts are set up yet. Add one in Glimpse settings." | ✅ after fix (no contacts saved) |
+| Watcher | "Tell me when bus 534 comes." | "Watching needs your glasses connected…" | ✅ |
+
+| Message to yourself (WhatsApp) | Focused "Me (You)", said "Write: reaching home in ten minutes", then "send" | "Reply to Me (You), 1 sentence, says reaching home in 10 minutes…" → "Sending in 3 seconds…" → "Sent to Me (You)." The bubble "Reaching home in 10 minutes." appeared in the chat | ✅ |
+| Stop window (WhatsApp) | Same chat: "Write: this one should not be sent" → "send" → "stop" | "Stopped. Not sent." No such message in the chat | ✅ |
+
+**Bugs this run found, all fixed with regression tests:**
+- A sentence-final "." from speech-to-text defeated exact phrases, so **"Send SOS." and "Call for help." did not trigger** their features (`DeviceRegressionTest`).
+- Money lent said in Devanagari wasn't logged: number words, and vowel signs in names. Fixed by asking for digits, accepting `\p{M}`, and matching names across scripts ("रवि" = "Ravi").
+- "Where is the search button?" looked for a control literally named "search button"; generic words (button, bar, icon…) are now dropped.
+- "cancel" in answer to a clarifying question was taken as the provider's name; it now ends the errand.
+- **Wrong-recipient risk:** if the chat on screen changes during the 3-second stop window (the user taps another chat, or a call comes in), Glimpse used to type and send into whatever chat was now open. It now re-reads the chat title just before sending, and refuses if it isn't the recipient it read back ("The chat changed, so I didn't send it."). Found when a chat switched during this run: the read-back said the other name, and "stop" sent nothing.
+
+**Not covered by this run (needs a person):** checking a real PhonePe payee screen, the camera in good light, the Wispr Flow bubble itself, and the wake word with the screen off. A minor issue was also seen: "Check this payment" on a non-payment screen gives a cautious but oddly worded warning.
+
 ## 3. Magic Leap 2
 
 Not run on the device yet. The glasses APK builds, and its logic (link, standalone brain, hand-back, wake word path) is covered by the tests above. Follow [glasses setup](glasses/GLASSES-SETUP.md) and test plan section F (F1–F21).

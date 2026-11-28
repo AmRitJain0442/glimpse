@@ -46,6 +46,9 @@ class CommandRouterTest {
     fun `routes English, Hinglish, and Hindi where-is queries to WhereIs`() {
         assertEquals(VoiceCommand.WhereIs("add to cart"), router.route("Where's add to cart?"))
         assertEquals(VoiceCommand.WhereIs("checkout"), router.route("Where is the checkout?"))
+        assertEquals(VoiceCommand.WhereIs("search"), router.route("Where is the search button?"))
+        assertEquals(VoiceCommand.WhereIs("cart"), router.route("Where's the cart icon?"))
+        assertEquals(VoiceCommand.WhereIs("button"), router.route("Where is the button?"))
         assertEquals(VoiceCommand.WhereIs("checkout"), router.route("checkout kahan hai?"))
         assertEquals(VoiceCommand.WhereIs("add to cart"), router.route("add to cart kidhar hai"))
         assertEquals(VoiceCommand.WhereIs("पेमेंट"), router.route("पेमेंट कहाँ है?"))

@@ -118,6 +118,14 @@ class AndroidSpeechOutput private constructor(
     private val routingEarcons: RoutingEarconPlayer,
 ) : SpeechOutput by coordinator {
 
+    /** Debug builds only: every spoken reply goes to logcat (tag Glimpse) so device tests can be checked. */
+    @Volatile var debugLog: ((String) -> Unit)? = null
+
+    override fun speak(text: String, priority: ai.glimpse.voice.SpeechPriority, languageTag: String?) {
+        debugLog?.invoke("say[${priority.name.lowercase()}]: $text")
+        coordinator.speak(text, priority, languageTag)
+    }
+
     /**
      * The natural voice for answers (Gemini TTS by default, ElevenLabs optional), at [speed].
      * The phone's TTS remains the fallback whenever the cloud voice is unavailable or slow.

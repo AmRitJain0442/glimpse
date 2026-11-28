@@ -62,6 +62,8 @@ class GlimpseAssistantTest {
         var opened: String? = null
         var looked: PerceptionQueryKind? = null
         var watching: WatchTarget? = null
+        var chatNow: String? = "Priya"
+        override suspend fun recheckRecipient(expected: String) = chatNow == expected
         override suspend fun say(text: String) { said += text }
         override suspend fun earcon(earcon: AgentEarcon) {}
         override suspend fun ask(prompt: String, timeoutMs: Long): String? { asked += prompt; return replies.removeFirstOrNull() }
@@ -214,6 +216,16 @@ class GlimpseAssistantTest {
         assertEquals(listOf("I'll be late, around 8"), ports.inserted)
         assertEquals(1, ports.sent)
         assertTrue(ports.asked.first().startsWith("Reply to Priya, 1 sentence, says you'll be late, around 8."))
+    }
+
+    @Test
+    fun `a chat switched during the stop window sends nothing to anyone`() = runTest {
+        val chat = ScreenContext("com.whatsapp", null, false, FocusedField("WhatsApp", true, "Message", "Priya"))
+        val ports = Ports(listOf("send", null)).apply { chatNow = "Pratul" }
+        val reply = assistant().handle("on my way", null, chat, ports)
+        assertEquals("The chat changed, so I didn't send it. Nothing sent to anyone. Open Priya's chat and ask again.", reply)
+        assertEquals(0, ports.sent)
+        assertTrue(ports.inserted.isEmpty(), "nothing is even typed into the other chat")
     }
 
     @Test
