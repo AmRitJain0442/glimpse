@@ -221,7 +221,7 @@ class GlimpseAssistantTest {
     @Test
     fun `a chat switched during the stop window sends nothing to anyone`() = runTest {
         val chat = ScreenContext("com.whatsapp", null, false, FocusedField("WhatsApp", true, "Message", "Priya"))
-        val ports = Ports(listOf("send", null)).apply { chatNow = "Pratul" }
+        val ports = Ports(listOf("send", null)).apply { chatNow = "Someone else" }
         val reply = assistant().handle("on my way", null, chat, ports)
         assertEquals("The chat changed, so I didn't send it. Nothing sent to anyone. Open Priya's chat and ask again.", reply)
         assertEquals(0, ports.sent)
