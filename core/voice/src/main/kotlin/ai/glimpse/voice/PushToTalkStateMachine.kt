@@ -7,8 +7,14 @@ data class PushToTalkConfig(
     val longPressThresholdMs: Long = 400L,
     val triplePressWindowMs: Long = 800L,
     val maxRecordingMs: Long = 60_000L,
+    /**
+     * PRD §5.1: a HELD triple-press sends an SOS. The third press hushes immediately; if it is
+     * still held after this long, [PttAction.TriggerSos] fires. `null` disables SOS.
+     */
+    val sosHoldMs: Long? = 1_500L,
 ) {
     init {
+        require(sosHoldMs == null || sosHoldMs > 0L) { "sosHoldMs must be positive" }
         require(longPressThresholdMs > 0L) { "longPressThresholdMs must be positive" }
         require(triplePressWindowMs > 0L) { "triplePressWindowMs must be positive" }
         require(maxRecordingMs > 0L) { "maxRecordingMs must be positive" }
@@ -38,6 +44,9 @@ sealed interface PttAction {
 
     /** Triple-press hush: stop speech and cancel listening immediately. */
     data object HushStopEverything : PttAction
+
+    /** Held triple-press: send an SOS to trusted contacts. */
+    data object TriggerSos : PttAction
 }
 
 /**
@@ -55,6 +64,7 @@ class PushToTalkStateMachine(
     private var pressDownMs: Long? = null
     private var listeningStartedMs: Long? = null
     private var pressBargeIn: Boolean = false
+    private var sosArmedAtMs: Long? = null
     private val recentPressTimestamps = ArrayDeque<Long>()
 
     fun onKeyDown(nowMs: Long, isSpeaking: Boolean = false): List<PttAction> {
@@ -72,6 +82,7 @@ class PushToTalkStateMachine(
             listeningStartedMs = null
             pressBargeIn = false
             state = PttState.CONSUMED_WAITING_RELEASE
+            sosArmedAtMs = if (config.sosHoldMs != null) nowMs else null
             return listOf(PttAction.HushStopEverything)
         }
 
@@ -113,9 +124,18 @@ class PushToTalkStateMachine(
                     emptyList()
                 }
             }
+            PttState.CONSUMED_WAITING_RELEASE -> {
+                val armed = sosArmedAtMs
+                val hold = config.sosHoldMs
+                if (armed != null && hold != null && nowMs - armed >= hold) {
+                    sosArmedAtMs = null
+                    listOf(PttAction.TriggerSos)
+                } else {
+                    emptyList()
+                }
+            }
             PttState.IDLE,
             PttState.CAPPED_WAITING_RELEASE,
-            PttState.CONSUMED_WAITING_RELEASE,
             -> emptyList()
         }
     }
@@ -151,9 +171,13 @@ class PushToTalkStateMachine(
     fun nextTimeoutDelayMs(nowMs: Long): Long? = when (state) {
         PttState.PRESSED_PENDING -> pressDownMs?.let { (it + config.longPressThresholdMs - nowMs).coerceAtLeast(0L) }
         PttState.LISTENING -> listeningStartedMs?.let { (it + config.maxRecordingMs - nowMs).coerceAtLeast(0L) }
+        PttState.CONSUMED_WAITING_RELEASE -> {
+            val armed = sosArmedAtMs
+            val hold = config.sosHoldMs
+            if (armed != null && hold != null) (armed + hold - nowMs).coerceAtLeast(0L) else null
+        }
         PttState.IDLE,
         PttState.CAPPED_WAITING_RELEASE,
-        PttState.CONSUMED_WAITING_RELEASE,
         -> null
     }
 
@@ -172,6 +196,7 @@ class PushToTalkStateMachine(
 
     private fun resetToIdle() {
         state = PttState.IDLE
+        sosArmedAtMs = null
         pressDownMs = null
         listeningStartedMs = null
         pressBargeIn = false

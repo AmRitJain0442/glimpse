@@ -34,6 +34,9 @@ data class ScreenNode(
     val isPassword: Boolean = false,
     val isVisibleToUser: Boolean = true,
     val isEnabled: Boolean = true,
+    /** Checkbox / switch / toggle state. Used to spot pre-ticked tips and add-ons (PRD §7 Fine Print shield). */
+    val isCheckable: Boolean = false,
+    val isChecked: Boolean = false,
     val packageName: String? = null,
     val viewIdResourceName: String? = null,
     val nodeIndexInParent: Int = 0,

@@ -56,6 +56,34 @@ class GlimpseApplication : Application(), GlimpseA11yDependenciesProvider {
     lateinit var labelCache: LabelCache
         private set
 
+    lateinit var cloudSettings: ai.glimpse.data.CloudSettingsStore
+        private set
+
+    /**
+     * Gemini ONLY: Vertex AI with the imported service account when present, otherwise the
+     * Gemini API key. Decided per call, so importing a key takes effect immediately.
+     */
+    val geminiEndpoint: ai.glimpse.llm.GeminiEndpoint by lazy {
+        val vertex = ai.glimpse.llm.VertexEndpoint({ cloudSettings.serviceAccount() })
+        val apiKey = ai.glimpse.llm.ApiKeyEndpoint({ currentSettings.geminiApiKey }, modelConfig.baseUrl)
+        object : ai.glimpse.llm.GeminiEndpoint {
+            override val isConfigured: Boolean get() = vertex.isConfigured || apiKey.isConfigured
+            override suspend fun target(model: String, method: String) =
+                if (vertex.isConfigured) vertex.target(model, method) else apiKey.target(model, method)
+        }
+    }
+
+    /** The voice for spoken answers: Gemini TTS (default), ElevenLabs, or null = phone voice. */
+    fun cloudVoice(): ai.glimpse.llm.CloudVoice? = when (cloudSettings.voiceProvider) {
+        ai.glimpse.data.VoiceProvider.GEMINI -> if (!geminiEndpoint.isConfigured) null else ai.glimpse.llm.GeminiCloudVoice(
+            ai.glimpse.llm.GeminiSpeechSynthesizer({ currentSettings.geminiApiKey }, modelConfig, { cloudSettings.geminiVoice }, endpoint = geminiEndpoint),
+            { cloudSettings.geminiVoice },
+        )
+        ai.glimpse.data.VoiceProvider.ELEVENLABS -> if (cloudSettings.elevenLabsKey.isBlank()) null
+            else ai.glimpse.llm.ElevenLabsCloudVoice({ cloudSettings.elevenLabsKey }, { cloudSettings.elevenLabsVoiceId })
+        ai.glimpse.data.VoiceProvider.PHONE -> null
+    }
+
     val modelConfig: ModelConfig = ModelConfig()
 
     @Volatile
@@ -68,6 +96,7 @@ class GlimpseApplication : Application(), GlimpseA11yDependenciesProvider {
         accessibilityPreferences = AccessibilityPreferences(this)
         themePreferences = ThemePreferenceStore(this)
         speechRecognizer = AndroidOnDeviceSpeechRecognizer(this)
+        cloudSettings = ai.glimpse.data.CloudSettingsStore(this)
         auditLog = AuditLog(
             storage = FileAuditStorage(
                 file = File(filesDir, "glimpse_audit.jsonl"),
@@ -93,19 +122,34 @@ class GlimpseApplication : Application(), GlimpseA11yDependenciesProvider {
         override suspend fun speechProfileTerms(): List<String> =
             loadSpeechProfile().biasingTerms()
 
+        override fun hasLlmKey(): Boolean = geminiEndpoint.isConfigured
+
+        override fun cloudVoice(): ai.glimpse.llm.CloudVoice? = this@GlimpseApplication.cloudVoice()
+
+        override fun speechSpeed(): Float = cloudSettings.speechSpeed
+
+        override fun vertexServiceAccountForGlasses(): String = cloudSettings.serviceAccountJson()
+
+        override fun apiKeysForGlasses(): Pair<String, String> = currentSettings.geminiApiKey to currentSettings.wisprFlowApiKey
+
+        override val secretCipher: ai.glimpse.audit.AuditCipher = KeystoreAesGcmCipher
+
         override fun createLlmClient(): LlmClient = GeminiRestClient(
             apiKeyProvider = { currentSettings.geminiApiKey },
             modelConfig = modelConfig,
+            endpoint = geminiEndpoint,
         )
 
         override fun createVoiceCommandRouter(): ProviderRouter {
             val llmClient = createLlmClient()
             val providers = buildList {
                 add(OnDeviceSpeechProvider(speechRecognizer))
-                if (currentSettings.hasGeminiKey) {
+                if (geminiEndpoint.isConfigured) {
                     add(
                         GeminiCleanupProvider(
-                            rawTranscriber = speechRecognizer,
+                            // Gemini hears the audio itself: some phones' on-device engines can't
+                            // take recorded audio (the Galaxy A36 returns no transcript).
+                            rawTranscriber = ai.glimpse.intent.GeminiAudioTranscriber(llmClient, modelConfig),
                             llmClient = llmClient,
                             modelConfig = modelConfig,
                         ),
@@ -113,15 +157,35 @@ class GlimpseApplication : Application(), GlimpseA11yDependenciesProvider {
                 }
                 if (currentSettings.hasWisprKey) {
                     add(
-                        WisprFlowProvider(
+                        ai.glimpse.intent.WisprFlowRestProvider(
                             apiKeyProvider = { currentSettings.wisprFlowApiKey },
                         ),
                     )
                 }
             }
+            // The loop: Wispr Flow at the core (hears what you mean), Gemini to understand and
+            // answer, Gemini's voice to reply. On-device speech is the offline fallback.
+            val config = if (currentSettings.hasWisprKey) {
+                ProviderRouterConfig(
+                    preferredOrder = listOf(
+                        ai.glimpse.intent.IntentProviderId.WISPR_FLOW,
+                        ai.glimpse.intent.IntentProviderId.GEMINI_CLEANUP,
+                        ai.glimpse.intent.IntentProviderId.ON_DEVICE,
+                    ),
+                    timeoutMs = 8_000L,
+                )
+            } else if (geminiEndpoint.isConfigured) {
+                ProviderRouterConfig(
+                    preferredOrder = listOf(
+                        ai.glimpse.intent.IntentProviderId.GEMINI_CLEANUP,
+                        ai.glimpse.intent.IntentProviderId.ON_DEVICE,
+                    ),
+                    timeoutMs = 10_000L,
+                )
+            } else ProviderRouterConfig.forShortVoiceCommands(timeoutMs = 10_000L) // room for the on-device retry
             return ProviderRouter(
                 providers = providers,
-                config = ProviderRouterConfig.forShortVoiceCommands(),
+                config = config,
                 speechProfile = ::loadSpeechProfile,
             )
         }

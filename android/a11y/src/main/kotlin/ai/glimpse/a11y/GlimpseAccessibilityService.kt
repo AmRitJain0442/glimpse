@@ -1,6 +1,20 @@
 package ai.glimpse.a11y
 
+import ai.glimpse.a11y.assistant.AccessibilityUiDriver
+import ai.glimpse.a11y.assistant.AndroidAssistantPorts
+import ai.glimpse.a11y.assistant.AndroidSosChannels
+import ai.glimpse.a11y.assistant.AssistantFactory
+import ai.glimpse.a11y.assistant.GlimpseUserData
+import ai.glimpse.a11y.glasses.AndroidPairingStore
+import ai.glimpse.a11y.glasses.GlassesHub
+import ai.glimpse.vision.LookPipeline
+import ai.glimpse.assist.DeliveryAnnouncer
+import ai.glimpse.assist.SosController
+import ai.glimpse.assistant.GlimpseAssistant
+import ai.glimpse.assistant.ScreenContext
+import ai.glimpse.compose.FocusedField
 import ai.glimpse.intent.CommandRouter
+import ai.glimpse.voice.SpeechPriority
 import ai.glimpse.screensight.CroppedScreenshotCapturer
 import ai.glimpse.screensight.FocusHealer
 import ai.glimpse.screensight.FullScreenScreenshotCapturer
@@ -41,6 +55,13 @@ class GlimpseAccessibilityService : AccessibilityService() {
     private lateinit var audioCapture: AndroidAudioCapture
     private lateinit var speechOutput: AndroidSpeechOutput
     private lateinit var controller: GlimpseServiceController
+    private lateinit var deps: GlimpseA11yDependencies
+    private lateinit var userData: GlimpseUserData
+    private lateinit var uiDriver: AccessibilityUiDriver
+    private lateinit var assistantFactory: AssistantFactory
+    private lateinit var sosController: SosController
+    private var cachedAssistant: Pair<Boolean, GlimpseAssistant>? = null
+    private var glassesHub: GlassesHub? = null
 
     @Volatile
     private var lastFocusedSnapshot: CurrentScreenSnapshot? = null
@@ -58,9 +79,22 @@ class GlimpseAccessibilityService : AccessibilityService() {
         val deps = (applicationContext as? GlimpseA11yDependenciesProvider)
             ?.glimpseA11yDependencies()
             ?: FallbackA11yDependencies
+        this.deps = deps
+        userData = GlimpseUserData(applicationContext)
+        uiDriver = AccessibilityUiDriver(this)
+        assistantFactory = AssistantFactory(filesDir, userData, deps.auditLog, deps.errandConnections, deps::hasLlmKey)
+        sosController = SosController(
+            contacts = userData::trustedContacts,
+            channels = AndroidSosChannels(applicationContext),
+            userName = { userData.userName.ifBlank { "A Glimpse user" } },
+        )
 
         audioCapture = AndroidAudioCapture(applicationContext, serviceScope)
         speechOutput = AndroidSpeechOutput.create(applicationContext)
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            speechOutput.debugLog = { msg -> android.util.Log.i("Glimpse", msg) }
+        }
+        speechOutput.setCloudVoice({ deps.cloudVoice() }, { deps.speechSpeed() })
         val volumeAdjuster = AndroidVolumeAdjuster(applicationContext)
         val auditLogger = ScreenSightAuditLogger(deps.auditLog)
 
@@ -148,6 +182,81 @@ class GlimpseAccessibilityService : AccessibilityService() {
             providerRouterFactory = { deps.createVoiceCommandRouter() },
             speechProfileTerms = deps::speechProfileTerms,
             snapshotProvider = { captureCurrentSnapshot(focusedSource = null) ?: lastFocusedSnapshot },
+            assistantHandler = { invocation -> runAssistant(invocation, llmClient) },
+            log = { msg -> if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) android.util.Log.i("Glimpse", msg) },
+        )
+        android.util.Log.i("Glimpse", "service: connected (llm=${deps.hasLlmKey()}, wake=${ai.glimpse.a11y.wake.WakeWordStore.forApp(this).enabled})")
+
+        // "Hey Glimpse": the wake-word listener reaches the controller through this holder.
+        ai.glimpse.a11y.wake.GlimpseControllerHolder.controller = controller
+        if (ai.glimpse.a11y.wake.WakeWordStore.forApp(this).enabled) ai.glimpse.a11y.wake.WakeWordService.start(this)
+
+        // AI glasses (Magic Leap 2 and others): eyes, ears, mouth and buttons for the phone.
+        glassesHub = runCatching {
+            GlassesHub(
+                applicationContext, serviceScope, controller, speechOutput,
+                AndroidPairingStore(applicationContext, deps.secretCipher),
+                profileProvider = { standaloneProfile() },
+                cloudVoice = { deps.cloudVoice() },
+            ).also { it.start() }
+        }.getOrNull()
+    }
+
+    private suspend fun runAssistant(invocation: AssistantInvocation, llmClient: ai.glimpse.llm.LlmClient) {
+        val hasKey = deps.hasLlmKey()
+        val assistant = cachedAssistant?.takeIf { it.first == hasKey }?.second
+            ?: assistantFactory.create(llmClient, deps.modelConfig, uiDriver, sosController).also { cachedAssistant = hasKey to it }
+        val look = if (hasKey) LookPipeline(llmClient, deps.modelConfig, userData::prescriptions) else null
+        val ports = AndroidAssistantPorts(
+            context = applicationContext,
+            controller = controller,
+            speech = speechOutput,
+            driver = uiDriver,
+            look = look,
+            userData = userData,
+            connectedApis = assistantFactory::connectedApis,
+            glasses = glassesHub,
+            currentChat = { focusedField(null)?.conversationWith },
+        )
+        val snapshot = invocation.snapshot
+        val screen = ScreenContext(
+            packageName = snapshot?.packageName,
+            root = snapshot?.rootNode,
+            isSensitive = invocation.isSensitiveScreen,
+            focusedField = focusedField(snapshot),
+        )
+        assistant.handle(invocation.utterance, invocation.heard, screen, ports)
+    }
+
+    /** What the glasses may keep for standalone mode; only with the user's explicit consent. */
+    private fun standaloneProfile(): ai.glimpse.devices.protocol.StandaloneProfile {
+        if (!userData.glassesStandaloneAllowed) return ai.glimpse.devices.protocol.StandaloneProfile.DISABLED
+        val (gemini, wispr) = deps.apiKeysForGlasses() ?: ("" to "")
+        return ai.glimpse.devices.protocol.StandaloneProfile(
+            enabled = true,
+            geminiApiKey = gemini,
+            wisprFlowApiKey = wispr,
+            vertexServiceAccountJson = deps.vertexServiceAccountForGlasses().orEmpty(),
+            userName = userData.userName,
+            trustedContacts = userData.trustedContacts().map { ai.glimpse.devices.protocol.ProfileContact(it.name, it.phoneE164) },
+            medicines = userData.prescriptions().map { ai.glimpse.devices.protocol.ProfileMedicine(it.brandName, it.strength) },
+            sosWebhookUrl = userData.sosWebhookUrl,
+        )
+    }
+
+    /** The text field with input focus, and the chat it belongs to (for "Replying to Priya…"). */
+    private fun focusedField(snapshot: CurrentScreenSnapshot?): FocusedField? {
+        val root = runCatching { rootInActiveWindow }.getOrNull() ?: return null
+        val input = root.findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT) ?: return null
+        if (!input.isEditable) return null
+        val chatWith = CHAT_TITLE_IDS.firstNotNullOfOrNull { id ->
+            root.findAccessibilityNodeInfosByViewId(id).firstOrNull()?.text?.toString()?.takeIf { it.isNotBlank() }
+        }
+        return FocusedField(
+            appName = snapshot?.appDisplayName ?: snapshot?.packageName ?: "this app",
+            isEditable = true,
+            hint = input.hintText?.toString(),
+            conversationWith = chatWith,
         )
     }
 
@@ -167,11 +276,24 @@ class GlimpseAccessibilityService : AccessibilityService() {
                 lastFocusedSnapshot = snapshot
                 controller.onAccessibilityFocused(snapshot)
             }
+            AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED -> {
+                // Delivery apps only ("Raju is at your gate, purple Zepto jacket"). Bank and
+                // UPI notifications are never read here.
+                if (controller.isPinSilence) return
+                val pkg = event.packageName?.toString() ?: return
+                val text = event.text.joinToString(" ") { it.toString() }
+                DeliveryAnnouncer.announce(pkg, text)?.let { speechOutput.speak(it, priority = SpeechPriority.SYSTEM) }
+            }
         }
     }
 
     override fun onKeyEvent(event: KeyEvent?): Boolean {
         if (event == null || !::controller.isInitialized) return false
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 &&
+            (event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || event.keyCode == KeyEvent.KEYCODE_VOLUME_UP)
+        ) {
+            android.util.Log.i("Glimpse", "key: ${KeyEvent.keyCodeToString(event.keyCode)} action=${event.action} repeat=${event.repeatCount} ptt=${preferences.isPttEnabled}")
+        }
         if (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP) {
             // Observed but never consumed: protects the volume-key accessibility shortcut.
             return controller.onVolumeUpEvent(
@@ -197,6 +319,10 @@ class GlimpseAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        glassesHub?.stop()
+        glassesHub = null
+        ai.glimpse.a11y.wake.GlimpseControllerHolder.controller = null
+        ai.glimpse.a11y.wake.WakeWordService.stop(this)
         if (::controller.isInitialized) {
             controller.shutdown()
         }
@@ -293,4 +419,8 @@ class GlimpseAccessibilityService : AccessibilityService() {
      * blocks known banking/UPI packages and PIN/OTP/password screens by content.
      */
     private fun isCurrentWindowFlagSecure(): Boolean = false
+
+    private companion object {
+        val CHAT_TITLE_IDS = listOf("com.whatsapp:id/conversation_contact_name", "com.whatsapp.w4b:id/conversation_contact_name")
+    }
 }

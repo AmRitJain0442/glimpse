@@ -132,4 +132,38 @@ class PushToTalkStateMachineTest {
         assertEquals(emptyList<PttAction>(), sm.onKeyUp(75_000L))
         assertEquals(PttState.IDLE, sm.state)
     }
+
+    @Test
+    fun `held triple press triggers SOS once after the hold time`() {
+        val sm = PushToTalkStateMachine(PushToTalkConfig(sosHoldMs = 1_500L))
+        sm.onKeyDown(0L); sm.onKeyUp(50L)
+        sm.onKeyDown(150L); sm.onKeyUp(200L)
+        assertEquals(listOf(PttAction.HushStopEverything), sm.onKeyDown(300L))
+        assertEquals(1_500L, sm.nextTimeoutDelayMs(300L))
+        assertEquals(emptyList<PttAction>(), sm.onTick(1_000L))
+        assertEquals(listOf(PttAction.TriggerSos), sm.onTick(1_800L))
+        assertEquals(emptyList<PttAction>(), sm.onTick(5_000L))
+        sm.onKeyUp(6_000L)
+        assertEquals(PttState.IDLE, sm.state)
+    }
+
+    @Test
+    fun `releasing the third press early is only a hush`() {
+        val sm = PushToTalkStateMachine(PushToTalkConfig(sosHoldMs = 1_500L))
+        sm.onKeyDown(0L); sm.onKeyUp(50L)
+        sm.onKeyDown(150L); sm.onKeyUp(200L)
+        sm.onKeyDown(300L)
+        sm.onKeyUp(400L)
+        assertEquals(emptyList<PttAction>(), sm.onTick(2_000L))
+        assertEquals(null, sm.nextTimeoutDelayMs(2_000L))
+    }
+
+    @Test
+    fun `SOS can be disabled`() {
+        val sm = PushToTalkStateMachine(PushToTalkConfig(sosHoldMs = null))
+        sm.onKeyDown(0L); sm.onKeyUp(50L)
+        sm.onKeyDown(150L); sm.onKeyUp(200L)
+        sm.onKeyDown(300L)
+        assertEquals(emptyList<PttAction>(), sm.onTick(5_000L))
+    }
 }

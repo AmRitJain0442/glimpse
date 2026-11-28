@@ -99,6 +99,28 @@ interface GlimpseA11yDependencies {
     fun createLlmClient(): LlmClient
     fun createVoiceCommandRouter(): ProviderRouter
     suspend fun speechProfileTerms(): List<String> = emptyList()
+
+    /** Keystore-backed cipher for secrets at rest (glasses pairing keys). Null = app-private storage only. */
+    val secretCipher: ai.glimpse.audit.AuditCipher? get() = null
+
+    /** The natural voice for answers (Gemini TTS / ElevenLabs), or null for the phone voice. */
+    fun cloudVoice(): ai.glimpse.llm.CloudVoice? = null
+
+    /** Speech speed for the cloud voice (TalkBack users often prefer 1.5x or more). */
+    fun speechSpeed(): Float = 1f
+
+    /** The Vertex AI service-account JSON, copied to glasses only when standalone mode is allowed. */
+    fun vertexServiceAccountForGlasses(): String? = null
+
+    /** Gemini and Wispr Flow keys, copied to glasses only when the user allows standalone mode. */
+    fun apiKeysForGlasses(): Pair<String, String>? = null
+
+    /** True once a Gemini key is configured (errands, look, recovery need it). */
+    fun hasLlmKey(): Boolean = false
+
+    /** Official API / MCP connections (Swiggy Instamart OAuth, BBPS aggregator). */
+    val errandConnections: ai.glimpse.a11y.assistant.ErrandConnections
+        get() = ai.glimpse.a11y.assistant.NoErrandConnections
 }
 
 interface GlimpseA11yDependenciesProvider {

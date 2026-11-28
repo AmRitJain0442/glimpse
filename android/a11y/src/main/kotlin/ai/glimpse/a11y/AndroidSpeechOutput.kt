@@ -4,6 +4,9 @@ import ai.glimpse.voice.AudioFocusController
 import ai.glimpse.voice.AudioFocusMode
 import ai.glimpse.voice.CoordinatedSpeechOutput
 import ai.glimpse.voice.EarconPlayer
+import ai.glimpse.voice.Earcon
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import ai.glimpse.voice.SpeechOutput
 import ai.glimpse.voice.TtsEngine
 import android.content.Context
@@ -80,6 +83,31 @@ class AndroidAudioFocusController(
 }
 
 /**
+ * Speech and earcons on another device the user is wearing (glasses). When [isActive] the
+ * phone stays silent and the remote device speaks; completion comes back through
+ * [AndroidSpeechOutput.onRemoteUtteranceFinished].
+ */
+interface RemoteSpeechSink {
+    val isActive: Boolean
+    fun speak(utteranceId: String, text: String, languageTag: String?): Boolean
+    fun stop()
+    fun playEarcon(earcon: Earcon): Boolean
+}
+
+/** Plays earcons on the remote sink when one is active, else locally. */
+private class RoutingEarconPlayer(private val local: EarconPlayer) : EarconPlayer {
+    @Volatile var remote: RemoteSpeechSink? = null
+    override fun play(earcon: Earcon) {
+        val r = remote?.takeIf { it.isActive }
+        if (r == null || !r.playEarcon(earcon)) local.play(earcon)
+    }
+    override fun stop() {
+        local.stop()
+        remote?.takeIf { it.isActive }?.stop()
+    }
+}
+
+/**
  * Android `TextToSpeech` + `AudioManager` TalkBack-safe single speech channel.
  */
 class AndroidSpeechOutput private constructor(
@@ -87,7 +115,34 @@ class AndroidSpeechOutput private constructor(
     private val earconPlayer: EarconPlayer,
     private val coordinator: CoordinatedSpeechOutput,
     private val ttsHolder: TtsHolder,
+    private val routingEarcons: RoutingEarconPlayer,
 ) : SpeechOutput by coordinator {
+
+    /** Debug builds only: every spoken reply goes to logcat (tag Glimpse) so device tests can be checked. */
+    @Volatile var debugLog: ((String) -> Unit)? = null
+
+    override fun speak(text: String, priority: ai.glimpse.voice.SpeechPriority, languageTag: String?) {
+        debugLog?.invoke("say[${priority.name.lowercase()}]: $text")
+        coordinator.speak(text, priority, languageTag)
+    }
+
+    /**
+     * The natural voice for answers (Gemini TTS by default, ElevenLabs optional), at [speed].
+     * The phone's TTS remains the fallback whenever the cloud voice is unavailable or slow.
+     */
+    fun setCloudVoice(voice: (() -> ai.glimpse.llm.CloudVoice?)?, speed: () -> Float = { 1f }) {
+        ttsHolder.cloudVoice = voice
+        ttsHolder.speed = speed
+    }
+
+    /** Route speech and earcons to glasses (or back to the phone with null). */
+    fun setRemoteSink(sink: RemoteSpeechSink?) {
+        coordinator.stop()
+        ttsHolder.remote = sink
+        routingEarcons.remote = sink
+    }
+
+    fun onRemoteUtteranceFinished(utteranceId: String) = coordinator.onUtteranceFinished(utteranceId)
 
     private class TtsHolder : TtsEngine {
         @Volatile
@@ -95,8 +150,41 @@ class AndroidSpeechOutput private constructor(
         @Volatile
         var ready: Boolean = false
         var onFinished: ((String) -> Unit)? = null
+        @Volatile
+        var remote: RemoteSpeechSink? = null
+        @Volatile
+        var cloudVoice: (() -> ai.glimpse.llm.CloudVoice?)? = null
+        @Volatile
+        var speed: () -> Float = { 1f }
+        private val cloudScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+        private var cloudJob: kotlinx.coroutines.Job? = null
+        private val player = CloudVoicePlayer()
+        private val cache = object : LinkedHashMap<String, ai.glimpse.llm.SpeechAudio>(32, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ai.glimpse.llm.SpeechAudio>?) = size > 40
+        }
 
         override fun speak(utteranceId: String, text: String, languageTag: String?) {
+            remote?.takeIf { it.isActive }?.let { sink ->
+                if (sink.speak(utteranceId, text, languageTag)) return
+            }
+            val voice = cloudVoice?.invoke()
+            if (voice != null) {
+                cloudJob?.cancel()
+                cloudJob = cloudScope.launch {
+                    val key = "${voice.label}|$languageTag|$text"
+                    val cached = synchronized(cache) { cache[key] }
+                    val audio = cached ?: kotlinx.coroutines.withTimeoutOrNull(6_000) { voice.synthesize(text, languageTag) }
+                    if (audio != null && cached == null) synchronized(cache) { cache[key] = audio }
+                    if (!isActive) return@launch
+                    if (audio == null) speakOnDevice(utteranceId, text, languageTag) // never silent
+                    else player.play(audio, speed()) { onFinished?.invoke(utteranceId) }
+                }
+                return
+            }
+            speakOnDevice(utteranceId, text, languageTag)
+        }
+
+        private fun speakOnDevice(utteranceId: String, text: String, languageTag: String?) {
             val engine = tts
             if (!ready || engine == null) {
                 onFinished?.invoke(utteranceId)
@@ -112,6 +200,9 @@ class AndroidSpeechOutput private constructor(
         }
 
         override fun stop() {
+            remote?.takeIf { it.isActive }?.stop()
+            cloudJob?.cancel()
+            player.stop()
             runCatching { tts?.stop() }
         }
     }
@@ -133,10 +224,11 @@ class AndroidSpeechOutput private constructor(
             val appContext = context.applicationContext
             val focus = AndroidAudioFocusController(appContext)
             val holder = TtsHolder()
+            val routing = RoutingEarconPlayer(earconPlayer)
             val coordinator = CoordinatedSpeechOutput(
                 ttsEngine = holder,
                 audioFocus = focus,
-                earconPlayer = earconPlayer,
+                earconPlayer = routing,
             )
             holder.onFinished = { id -> coordinator.onUtteranceFinished(id) }
 
@@ -194,6 +286,7 @@ class AndroidSpeechOutput private constructor(
                 earconPlayer = earconPlayer,
                 coordinator = coordinator,
                 ttsHolder = holder,
+                routingEarcons = routing,
             )
         }
     }

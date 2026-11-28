@@ -51,10 +51,15 @@ Describing a photo is a solved, free feature. A blind person's hardest moments t
 | **Tamper-evident audit log**: "What did I just do?" | Hash-chained, encrypted on device | 🟢 Built |
 | **IntentInput**: Wispr Flow, Gemini cleanup and on-device speech as interchangeable providers | Banking/UPI/OTP context is stripped before any provider sees it | 🟢 Built |
 | **Speak your way**: personal words, confirmed corrections and patient listening | The profile is encrypted on-device. Sharing context with speech providers requires opt-in. | Prototype · synthetic evaluation complete |
-| Grocery reorder (Swiggy Instamart MCP, then Zepto or Blinkit on-phone) | Fixed spoken read-back. **You** always enter the UPI PIN. | ⚪ Sprint 2 |
-| Bill pay (BBPS) · UPI pre-pay guardian · offline currency counter | | ⚪ Sprint 2 |
-| Compose-anywhere (WhatsApp/Gmail replies by voice) | | ⚪ Sprint 2 |
-| Push-to-look reading: medicine match, expiry finder | No dosage advice, ever | ⚪ Planned |
+| **Grocery reorder**: "Reorder my usual milk." Official MCP first, else Glimpse drives Zepto or Blinkit | Removes pre-ticked tips, checks the cart against what you asked, reads the total **from the live screen**. **You** always enter the UPI PIN. | 🟡 Built and tested · needs Swiggy MCP OAuth; Zepto/Blinkit selectors await the device audit |
+| **Bill pay** (BBPS): "BSES, ₹1,840, due 3 Dec, 12% higher than usual" | Billers only from your saved list, never from a message | 🟡 Built against a sandbox · needs BBPS keys |
+| **UPI pre-pay guardian**: "check this payment" | Reads the bank-verified name, never the QR sticker's | 🟢 Built, awaiting device testing |
+| **Compose-anywhere**: "Tell Priya I'll be late" | Summary read-back, "read exactly", "spell it", 3 s "say stop" before sending | 🟢 Built, awaiting device testing |
+| **Push-to-look**: medicine match, expiry finder, read this | Faces blurred before upload. Never dosage, never "safe to cross" | 🟡 Built · uses cloud text until on-device OCR ships |
+| **Help and SOS**: "help" opens WhatsApp to your contact; hold a triple-press for SOS by SMS | Never silent about failure | 🟢 Built, awaiting device testing |
+| Offline currency counter · bus/plate watchers · Live view | Logic built and tested | 🔑 Waiting on on-device models / Live transport |
+
+Every PRD feature, with its file and an honest status: **[docs/FEATURES.md](docs/FEATURES.md)**.
 
 <h2><picture><source media="(prefers-color-scheme: dark)" srcset="brand/svg/h-how-dark.svg"><img alt="How it works" src="brand/svg/h-how-light.svg" height="60"></picture></h2>
 
@@ -106,7 +111,7 @@ cd eval && python -m pip install -r requirements.txt
 python -m glimpse_eval validate
 ```
 
-Then, in the app: **Setup**, enable the Glimpse accessibility service, allow the microphone, and add your Gemini API key in **Settings**.
+Then, in the app: **Setup**, enable the Glimpse accessibility service, allow the microphone, and in **Settings → Voice and Gemini** import your Vertex AI key file (or add a Gemini API key). Optionally teach the wake word in **Settings → Wake word** to start Glimpse by voice as well as by holding volume-down.
 
 <h2><picture><source media="(prefers-color-scheme: dark)" srcset="brand/svg/h-repo-dark.svg"><img alt="Repo map" src="brand/svg/h-repo-light.svg" height="60"></picture></h2>
 
@@ -119,7 +124,16 @@ core/screensight/    Unlabelled-control detection, privacy guard, labeler, summa
 core/voice/          Push-to-talk state machine, speech queue, synthesized earcons
 core/audit/          Hash-chained, encrypted audit log
 core/llm/            Gemini REST client and model config
-core/common/         Shared utilities (Indian currency formatting)
+core/assistant/      The brain behind push-to-talk: deterministic grammar, compose vs command, errands
+core/agent/          Do + Trust: action router, MCP client, skill packs, cart checker, Fine Print, confirmation gate, BBPS, errand runner
+core/money/          UPI guardian, currency counter, change verifier, statement digest
+core/compose/        Compose-anywhere: routing read-back, summary, read exactly / spell it, stop window
+core/perception/     See: router table, confidence, expiry, medicine, framing, watchers, 7-segment, Live session
+core/assist/         SOS, human fallback, life-log, mark this spot, delivery announcer, consent-first faces
+core/devices/        AI glasses link: device abstraction, encrypted pairing (spoken code), phone/glasses session
+glasses/ml2/         Glimpse Glasses client app (Magic Leap 2 test rig; any Android 10+ device)
+core/metering/       Entitlements (safety never gated), cost meter, WITC and guardrails
+core/common/         Shared utilities: currency formatting, phonetic speller, text normalizer, clock face
 eval/                Offline eval harness: 200 agent cases, dictation bake-off, vision gate, cost model
 brand/               Glimpse Dot 5x7 alphabet, colour tokens, SVG generator
 docs/                PRD, eval guide, device test plan, the multi-agent design discussion
@@ -130,8 +144,11 @@ docs/                PRD, eval guide, device test plan, the multi-agent design d
 - [x] **Sprint 1A**: foundations (policy engine, audit log, IntentInput, Gemini client)
 - [x] **Sprint 1B**: accessibility service, push-to-talk, TalkBack-safe audio, Screen Sight
 - [x] **Brand**: Glimpse Dot 5x7, dark-green and light themes
-- [ ] App redesign and landing site *(in progress)*
-- [ ] **Sprint 2**: grocery reorder, bill pay, UPI guardian, compose-anywhere
+- [x] App redesign and landing site
+- [x] **Sprint 2**: assistant, grocery reorder, bill pay, UPI guardian, compose-anywhere, push-to-look, help and SOS (418 unit tests)
+- [x] **Phase 1.1–4 engines**: watchers, Fine Print v2, Lens, form agent, life-log, macros, consent-first faces and more ([status](docs/FEATURES.md))
+- [x] **AI glasses**: Magic Leap 2 client, encrypted pairing, glasses as mic/camera/speaker/buttons ([setup](docs/glasses/GLASSES-SETUP.md))
+- [ ] Credentials and models: Swiggy MCP OAuth, BBPS keys, on-device OCR and note model
 - [ ] Device test pass ([plan](docs/DEVICE-TEST-PLAN.md)), then a closed beta with 100 users through an NGO partner
 
 The full plan is in the [PRD](docs/PRD.md) (§6 MVP, §7 roadmap). Success is measured by **weekly independent tasks completed** with **zero unconfirmed spends**.

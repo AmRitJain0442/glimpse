@@ -40,3 +40,11 @@ ehthumbs.db
 docs/tools/assets/prd.html
 # Office lock files
 ~$*
+
+# JVM heap dumps from out-of-memory build daemons
+*.hprof
+
+# Cloud credentials: never commit (Vertex AI service-account keys etc.)
+gen-lang-client-*.json
+*service-account*.json
+*-sa.json

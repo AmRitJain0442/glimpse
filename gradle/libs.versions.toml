@@ -20,6 +20,9 @@ kotlinxSerialization = "1.13.0"
 # --- Networking ---
 okhttp = "5.4.0"
 
+# --- On-device ML (bundled models: no Google Play services needed) ---
+mlkitTextRecognition = "16.0.1"
+
 # --- Testing ---
 junit5 = "5.14.4"
 junit5Plugin = "2.0.2"
@@ -50,6 +53,10 @@ kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 # Networking
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 okhttp-mockwebserver = { group = "com.squareup.okhttp3", name = "mockwebserver3", version.ref = "okhttp" }
+
+# On-device OCR (Latin + Devanagari), used for glasses watchers
+mlkit-text-recognition = { group = "com.google.mlkit", name = "text-recognition", version.ref = "mlkitTextRecognition" }
+mlkit-text-recognition-devanagari = { group = "com.google.mlkit", name = "text-recognition-devanagari", version.ref = "mlkitTextRecognition" }
 
 # Testing
 junit-bom = { group = "org.junit", name = "junit-bom", version.ref = "junit5" }

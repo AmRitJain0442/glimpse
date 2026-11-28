@@ -103,9 +103,10 @@ class GeminiCleanupProvider(
             throw IntentProviderException(id, "Malformed cleanup JSON from Gemini", e)
         }
 
+        // An empty cleanup (it judged everything a filler) must not lose what was actually said.
         val candidate = parsed["clean_text"]?.jsonPrimitive?.contentOrNull?.trim()
             ?.takeIf { it.isNotEmpty() }
-            ?: throw IntentProviderException(id, "Missing clean_text in Gemini cleanup response")
+            ?: rawText.trim()
         val profile = redactedCtx.speechProfile
         val allowed = profile.examplesFor(rawText).map { it.meant }.toSet()
         val insertedTerm = profile.useCloudContext && profile.biasingTerms().any { term ->
