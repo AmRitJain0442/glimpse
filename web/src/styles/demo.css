@@ -213,3 +213,27 @@
   opacity: 0.6;
   pointer-events: none;
 }
+
+/* The line at the very top: what this site is, and where the app is. */
+.topline {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.topline__text {
+  padding-block: var(--space-3);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.topline__text a {
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.topline__text a:focus-visible {
+  outline: 3px solid var(--color-on-primary);
+  outline-offset: 2px;
+}

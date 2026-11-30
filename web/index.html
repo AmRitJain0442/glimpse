@@ -28,6 +28,13 @@
   </head>
   <body id="top">
     <a class="skip-link" href="#main">Skip to main content</a>
+    <aside class="topline" aria-label="About this site">
+      <p class="wrap topline__text">
+        <strong>Glimpse is an Android app that uses Wispr Flow to hear you.</strong>
+        This site is a demo of the app. Download the app and follow the setup steps
+        <a href="#download">at the bottom of this page</a>.
+      </p>
+    </aside>
 
     <header class="site-header">
       <div class="wrap site-header__inner">
@@ -173,32 +180,6 @@
         </div>
       </section>
 
-      <section class="section" id="download" aria-labelledby="download-title">
-        <div class="wrap">
-          <header class="section__head">
-            <h2 class="section__title" id="download-title" data-dot>Download</h2>
-            <p class="section__lede">The Android demo build works out of the box: Gemini runs through the Glimpse demo server, so no key is needed.</p>
-          </header>
-          <div class="download">
-            <div class="card download__card">
-              <h3>Glimpse demo for Android</h3>
-              <p>Android 11 or later. <span data-apk-size></span></p>
-              <a class="button button--primary button--large" href="/download/glimpse-demo.apk" download data-apk-link>Download the APK</a>
-              <p class="download__sha">SHA-256: <code data-apk-sha>shown once the build is published</code></p>
-            </div>
-            <ol class="command-flow download__steps">
-              <li><h3>Install it</h3><p>Open the downloaded file and allow installs from your browser when Android asks.</p></li>
-              <li><h3>Turn on the Glimpse service</h3><p>Open Glimpse, then Setup, then Open Accessibility Settings, and switch Glimpse on. If Android says “Restricted setting”, open Settings, then Apps, then Glimpse, open the ⋮ menu, choose “Allow restricted settings”, and try again.</p></li>
-              <li><h3>Ask</h3><p>Hold Volume Down and say “What’s in front of me?”, or open Settings and tap Start Live View.</p></li>
-            </ol>
-          </div>
-          <p class="section__note">
-            To use your own Google account instead of the shared demo server, add a Gemini API key or a Vertex AI key file
-            in Settings. The demo server has daily limits.
-          </p>
-        </div>
-      </section>
-
       <section class="section" id="problem" aria-labelledby="problem-title">
         <div class="wrap">
           <div class="section__head">
@@ -308,12 +289,61 @@
             <h2 class="section__title" id="faq-title" data-dot>FAQ</h2>
           </header>
           <div class="faq">
+            <details><summary>Why do I need Wispr Flow?</summary><p>Glimpse is built around Wispr Flow for speech: it turns what you say, including Hinglish, into clean text so you never have to proofread by ear. Wispr Flow’s bubble types your question into Glimpse’s Ask box. With a Wispr Flow API key in Settings, Glimpse also uses it for Volume Down. Without Wispr Flow, Glimpse still works with Gemini and the phone’s own recognizer.</p></details>
             <details><summary>Does Glimpse replace TalkBack?</summary><p>Glimpse works alongside TalkBack. You can keep using TalkBack to navigate and use Glimpse when you need more context.</p></details>
             <details><summary>Android says “Restricted setting” when I turn Glimpse on</summary><p>Android 13 and later protect accessibility switches for apps installed outside the Play Store. Open Settings, then Apps, then Glimpse, open the ⋮ menu, choose “Allow restricted settings”, then switch Glimpse on in Accessibility settings.</p></details>
             <details><summary>What happens to the photos I try?</summary><p>They are sent to Gemini on Google Cloud to answer your question. The Glimpse demo server doesn’t store or log them.</p></details>
             <details><summary>Can Glimpse place an order today?</summary><p>The current prototype summarizes screens and locates controls. Ordering and payments are planned features.</p></details>
             <details><summary>Which devices are supported?</summary><p>The prototype targets Android 11 and later. Some speech features depend on the Android version and the recognizer installed on your device.</p></details>
           </div>
+        </div>
+      </section>
+
+      <section class="section" id="download" aria-labelledby="download-title">
+        <div class="wrap">
+          <header class="section__head">
+            <h2 class="section__title" id="download-title" data-dot>Download</h2>
+            <p class="section__lede">
+              Glimpse runs on your Android phone together with Wispr Flow. Install Wispr Flow first, then Glimpse.
+              The demo build needs no key: Gemini runs through the Glimpse demo server.
+            </p>
+          </header>
+          <div class="download">
+            <div class="card download__card">
+              <h3>Glimpse demo for Android</h3>
+              <p>Android 11 or later. <span data-apk-size></span></p>
+              <a class="button button--primary button--large" href="/download/glimpse-demo.apk" download data-apk-link>Download the APK</a>
+              <p class="download__sha">SHA-256: <code data-apk-sha>shown once the build is published</code></p>
+              <a class="button button--ghost" href="https://play.google.com/store/search?q=Wispr%20Flow&amp;c=apps" rel="noopener">Find Wispr Flow on Google Play</a>
+            </div>
+            <ol class="command-flow download__steps">
+              <li>
+                <h3>Install Wispr Flow</h3>
+                <p>Get Wispr Flow from Google Play, sign in, and follow its setup until its dictation bubble appears over other apps.</p>
+              </li>
+              <li>
+                <h3>Install Glimpse</h3>
+                <p>Tap Download the APK on this page. Open the downloaded file and allow installs from your browser when Android asks.</p>
+              </li>
+              <li>
+                <h3>Turn on the Glimpse service</h3>
+                <p>Open Glimpse, then Setup, then Open Accessibility Settings, and switch Glimpse on. If Android says “Restricted setting”, open Settings, then Apps, then Glimpse, open the ⋮ menu, choose “Allow restricted settings”, and try again.</p>
+              </li>
+              <li>
+                <h3>Speak to Glimpse with Wispr Flow</h3>
+                <p>There is no pairing step. In Glimpse, open Settings, tap the Ask Glimpse box, tap the Wispr Flow bubble and say your question, for example “Is there a wallet in front of me?”. Then tap Ask. Glimpse answers out loud.</p>
+              </li>
+              <li>
+                <h3>Optional: connect Wispr Flow directly</h3>
+                <p>If you have a Wispr Flow API key, paste it in Glimpse under Settings, then API keys. Glimpse then sends what you say with Volume Down straight to Wispr Flow. Without a key, Glimpse uses Gemini, and the phone’s own recognizer when offline.</p>
+              </li>
+            </ol>
+          </div>
+          <p class="section__note">
+            You can also hold Volume Down anywhere and ask, or tap Start Live View in Settings. To use your own Google
+            account instead of the shared demo server, add a Gemini API key or a Vertex AI key file in Settings. The demo
+            server has daily limits.
+          </p>
         </div>
       </section>
     </main>
