@@ -4,6 +4,10 @@ import ai.glimpse.a11y.glasses.GlassesHub
 import ai.glimpse.a11y.glasses.GlassesHubHolder
 import ai.glimpse.ui.components.PrimaryButton
 import ai.glimpse.ui.components.SecondaryButton
+import ai.glimpse.ui.components.GlimpseFieldShape
+import ai.glimpse.ui.components.NoteFrame
+import ai.glimpse.ui.components.glimpseSwitchColors
+import ai.glimpse.ui.components.glimpseTextFieldColors
 import ai.glimpse.ui.theme.Glimpse
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -54,10 +58,12 @@ fun GlassesSettings() {
         Text("AI glasses", style = MaterialTheme.typography.titleMedium, color = Glimpse.colors.onBackground, modifier = Modifier.semantics { heading() })
         val h = hub
         if (h == null) {
-            Text(
-                "Turn on the Glimpse accessibility service first. Then pair your glasses here or say: pair my glasses.",
-                style = MaterialTheme.typography.bodyMedium, color = Glimpse.colors.onSurfaceVariant,
-            )
+            NoteFrame {
+                Text(
+                    "Turn on the Glimpse accessibility service first. Then pair your glasses here or say: pair my glasses.",
+                    style = MaterialTheme.typography.bodyMedium, color = Glimpse.colors.onSurfaceVariant,
+                )
+            }
             return@Column
         }
         val session by h.session.collectAsState()
@@ -77,11 +83,13 @@ fun GlassesSettings() {
 
         val p = pairing
         if (p != null) {
-            Text(
-                "Pairing code ${p.code.toList().joinToString(" ")}. Does ${p.glassesName} say the same code?",
-                style = MaterialTheme.typography.headlineSmall, color = Glimpse.colors.onBackground,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
-            )
+            NoteFrame {
+                Text(
+                    "Pairing code ${p.code.toList().joinToString(" ")}. Does ${p.glassesName} say the same code?",
+                    style = MaterialTheme.typography.headlineSmall, color = Glimpse.colors.onBackground,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
+                )
+            }
             PrimaryButton(text = "Codes match", accessibilityLabel = "Codes match, pair the glasses", onClick = { p.confirm(true) })
             SecondaryButton(text = "Codes don't match", accessibilityLabel = "Codes don't match, cancel pairing", onClick = { p.confirm(false) })
         } else if (pairingOpen) {
@@ -109,10 +117,11 @@ fun GlassesSettings() {
                 "Let my glasses work on their own. Copies your Gemini and Wispr keys, trusted contacts and medicines to the paired glasses, encrypted. Turn off to wipe them.",
                 style = MaterialTheme.typography.bodyLarge, color = Glimpse.colors.onBackground, modifier = Modifier.weight(1f),
             )
-            Switch(checked = standalone, onCheckedChange = null)
+            Switch(checked = standalone, onCheckedChange = null, colors = glimpseSwitchColors())
         }
         if (standalone) {
             OutlinedTextField(
+                colors = glimpseTextFieldColors(), shape = GlimpseFieldShape,
                 value = webhook,
                 onValueChange = { webhook = it },
                 label = { Text("SOS relay URL for glasses without a SIM (optional)") },

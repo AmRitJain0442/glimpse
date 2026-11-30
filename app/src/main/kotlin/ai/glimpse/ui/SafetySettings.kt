@@ -3,6 +3,11 @@ package ai.glimpse.ui
 import ai.glimpse.a11y.assistant.GlimpseUserData
 import ai.glimpse.ui.components.PrimaryButton
 import ai.glimpse.ui.components.SecondaryButton
+import ai.glimpse.ui.components.GlimpseFieldShape
+import ai.glimpse.ui.components.NoteFrame
+import ai.glimpse.ui.components.glimpseSwitchColors
+import ai.glimpse.ui.components.glimpseTextFieldColors
+import ai.glimpse.ui.theme.AccessibleTouchTargetMin
 import ai.glimpse.ui.theme.Glimpse
 import android.Manifest
 import android.content.pm.PackageManager
@@ -12,6 +17,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -65,17 +71,20 @@ fun SafetySettings() {
             color = Glimpse.colors.onSurfaceVariant,
         )
         OutlinedTextField(
+            colors = glimpseTextFieldColors(), shape = GlimpseFieldShape,
             value = name, onValueChange = { name = it },
             label = { Text("Your name, for SOS messages") },
             singleLine = true, modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
+            colors = glimpseTextFieldColors(), shape = GlimpseFieldShape,
             value = contacts, onValueChange = { contacts = it },
             label = { Text("Trusted contacts, one per line: name, phone") },
             placeholder = { Text("Mummy, 98100 00000") },
             minLines = 2, modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
+            colors = glimpseTextFieldColors(), shape = GlimpseFieldShape,
             value = medicines, onValueChange = { medicines = it },
             label = { Text("My medicines, one per line with strength") },
             placeholder = { Text("Telma 40 mg") },
@@ -110,8 +119,10 @@ fun SafetySettings() {
             )
         }
         status?.let {
-            Text(it, style = MaterialTheme.typography.bodyLarge, color = Glimpse.colors.onBackground,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            NoteFrame(isError = it.contains("needs")) {
+                Text(it, style = MaterialTheme.typography.bodyLarge, color = Glimpse.colors.onBackground,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            }
         }
     }
 }
@@ -124,6 +135,7 @@ private fun LabeledSwitch(label: String, checked: Boolean, onChange: (Boolean) -
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = AccessibleTouchTargetMin)
             .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
             .semantics {
                 contentDescription = label
@@ -131,6 +143,6 @@ private fun LabeledSwitch(label: String, checked: Boolean, onChange: (Boolean) -
             },
     ) {
         Text(label, style = MaterialTheme.typography.bodyLarge, color = Glimpse.colors.onBackground, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = null)
+        Switch(checked = checked, onCheckedChange = null, colors = glimpseSwitchColors())
     }
 }

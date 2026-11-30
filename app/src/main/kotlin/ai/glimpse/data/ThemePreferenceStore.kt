@@ -29,7 +29,15 @@ enum class ThemeMode(val storageKey: String, val label: String) {
 }
 
 /**
- * Persists [ThemeMode]. SharedPreferences rather than DataStore because the value is
+ * Whether surfaces are opaque instead of frosted glass. [stored] is the user's explicit
+ * choice, or null when they never chose; then it follows the system "High contrast text"
+ * setting, so users who rely on that start with opaque surfaces.
+ */
+fun resolveSolidSurfaces(stored: Boolean?, systemHighContrastText: Boolean): Boolean =
+    stored ?: systemHighContrastText
+
+/**
+ * Persists [ThemeMode] and the solid-surfaces choice. SharedPreferences rather than DataStore because the value is
  * read synchronously before the first frame, so the app never flashes the wrong theme
  * at a light-sensitive user. Not a secret, so it is not encrypted.
  *
@@ -42,6 +50,23 @@ class ThemePreferenceStore(context: Context) {
 
     private val _mode = MutableStateFlow(ThemeMode.fromStorage(prefs.getString(KEY_THEME_MODE, null)))
     val mode: StateFlow<ThemeMode> = _mode.asStateFlow()
+
+    private val _solidSurfaces = MutableStateFlow(readSolidSurfaces())
+
+    /** The user's explicit solid-surfaces choice, or null to follow the system. */
+    val solidSurfaces: StateFlow<Boolean?> = _solidSurfaces.asStateFlow()
+
+    fun setSolidSurfaces(solid: Boolean) {
+        if (_solidSurfaces.value == solid) return
+        _solidSurfaces.value = solid
+        prefs.edit { putString(KEY_SURFACES, if (solid) SURFACES_SOLID else SURFACES_GLASS) }
+    }
+
+    private fun readSolidSurfaces(): Boolean? = when (prefs.getString(KEY_SURFACES, null)) {
+        SURFACES_SOLID -> true
+        SURFACES_GLASS -> false
+        else -> null
+    }
 
     fun setMode(mode: ThemeMode) {
         if (_mode.value == mode) return
@@ -65,5 +90,8 @@ class ThemePreferenceStore(context: Context) {
     private companion object {
         const val PREFS_NAME = "glimpse_ui_prefs"
         const val KEY_THEME_MODE = "theme_mode"
+        const val KEY_SURFACES = "surfaces"
+        const val SURFACES_SOLID = "solid"
+        const val SURFACES_GLASS = "glass"
     }
 }

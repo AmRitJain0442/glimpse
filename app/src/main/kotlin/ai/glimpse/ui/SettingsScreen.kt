@@ -4,6 +4,11 @@ import ai.glimpse.data.ApiKeySettings
 import ai.glimpse.data.SpeechProfileStore
 import ai.glimpse.data.ThemeMode
 import ai.glimpse.ui.components.EnterItem
+import ai.glimpse.ui.components.GlimpseFieldShape
+import ai.glimpse.ui.components.NoteFrame
+import ai.glimpse.ui.components.glimpseRadioColors
+import ai.glimpse.ui.components.glimpseSwitchColors
+import ai.glimpse.ui.components.glimpseTextFieldColors
 import ai.glimpse.ui.components.GlimpseCard
 import ai.glimpse.ui.components.GlimpsePage
 import ai.glimpse.ui.components.PrimaryButton
@@ -27,11 +32,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -63,6 +65,8 @@ fun SettingsScreen(
     onTogglePtt: (Boolean) -> Unit,
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
+    solidSurfaces: Boolean,
+    onSolidSurfacesChange: (Boolean) -> Unit,
     onSaveKeys: suspend (geminiApiKey: String, wisprFlowApiKey: String) -> Unit,
     onClearKeys: suspend () -> Unit,
     modifier: Modifier = Modifier,
@@ -106,6 +110,7 @@ fun SettingsScreen(
             Column(verticalArrangement = Arrangement.spacedBy(Glimpse.spacing.m)) {
                 SectionLabel("Theme")
                 ThemeSelector(selected = themeMode, onSelect = onThemeModeChange)
+                SolidSurfacesCard(solid = solidSurfaces, onChange = onSolidSurfacesChange)
             }
         }
 
@@ -234,12 +239,14 @@ fun SettingsScreen(
                     )
 
                     statusMessage?.let { message ->
-                        Text(
-                            text = message,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = Glimpse.colors.onBackground,
-                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        )
+                        NoteFrame(isError = message.startsWith("Could not")) {
+                            Text(
+                                text = message,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = Glimpse.colors.onBackground,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            )
+                        }
                     }
                 }
             }
@@ -286,13 +293,56 @@ private fun PushToTalkCard(isPttEnabled: Boolean, onTogglePtt: (Boolean) -> Unit
             Switch(
                 checked = isPttEnabled,
                 onCheckedChange = null,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = colors.onPrimary,
-                    checkedTrackColor = colors.primary,
-                    uncheckedThumbColor = colors.onSurfaceVariant,
-                    uncheckedTrackColor = colors.surfaceVariant,
-                    uncheckedBorderColor = colors.boundary,
-                ),
+                colors = glimpseSwitchColors(),
+            )
+        }
+    }
+}
+
+/**
+ * Solid surfaces: swaps frosted glass for opaque cards with no blur or moving light, for
+ * anyone who finds translucency hard to read. Until the user chooses, it follows the
+ * phone's "High contrast text" setting. One switch for TalkBack, like push-to-talk.
+ */
+@Composable
+private fun SolidSurfacesCard(solid: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = Glimpse.colors
+    GlimpseCard(contentPadding = PaddingValues(0.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = AccessibleTouchTargetMin)
+                .toggleable(
+                    value = solid,
+                    role = Role.Switch,
+                    onValueChange = onChange,
+                )
+                .padding(Glimpse.spacing.l + Glimpse.spacing.xs),
+            horizontalArrangement = Arrangement.spacedBy(Glimpse.spacing.m),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(Glimpse.spacing.xs),
+            ) {
+                Text(
+                    text = "Solid surfaces",
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                Text(
+                    text = if (solid) {
+                        "On: cards are opaque, with no see-through glass, blur or moving light."
+                    } else {
+                        "Off: cards are frosted glass over softly moving light."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = solid,
+                onCheckedChange = null,
+                colors = glimpseSwitchColors(),
             )
         }
     }
@@ -325,10 +375,7 @@ private fun ThemeSelector(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
                     RadioButton(
                         selected = mode == selected,
                         onClick = null,
-                        colors = RadioButtonDefaults.colors(
-                            selectedColor = colors.primary,
-                            unselectedColor = colors.boundary,
-                        ),
+                        colors = glimpseRadioColors(),
                     )
                     Column(Modifier.weight(1f)) {
                         Text(text = mode.label, style = MaterialTheme.typography.titleMedium)
@@ -374,14 +421,8 @@ private fun MaskedKeyField(
             visualTransformation = if (revealed) VisualTransformation.None else PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = imeAction),
             keyboardActions = KeyboardActions(onDone = { onDone() }),
-            shape = MaterialTheme.shapes.medium,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = colors.primary,
-                unfocusedBorderColor = colors.boundary,
-                focusedLabelColor = colors.primary,
-                unfocusedLabelColor = colors.onSurfaceVariant,
-                cursorColor = colors.primary,
-            ),
+            shape = GlimpseFieldShape,
+            colors = glimpseTextFieldColors(),
             modifier = Modifier
                 .fillMaxWidth()
                 .semantics { contentDescription = fieldDescription },

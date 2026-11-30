@@ -9,6 +9,8 @@ import ai.glimpse.policy.Paise
 import ai.glimpse.policy.PolicyContext
 import ai.glimpse.ui.components.DotMatrixText
 import ai.glimpse.ui.components.EnterItem
+import ai.glimpse.ui.components.GlassSurface
+import ai.glimpse.ui.components.LoadingDots
 import ai.glimpse.ui.components.GlimpseCard
 import ai.glimpse.ui.components.GlimpsePage
 import ai.glimpse.ui.components.ScreenHeader
@@ -22,7 +24,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -34,7 +35,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -138,7 +138,10 @@ fun AboutStatusScreen(
                     {
                         StatusTile("Audit log") {
                             when (val state = audit) {
-                                AuditState.Checking -> Text("Checking…", style = MaterialTheme.typography.titleMedium)
+                                AuditState.Checking -> {
+                                    LoadingDots()
+                                    Text("Checking…", style = MaterialTheme.typography.titleMedium)
+                                }
                                 is AuditState.Valid -> {
                                     CountNumeral(state.entries, "${state.entries} entries")
                                     StatusChip(isOn = true, onText = "Chain valid", offText = "")
@@ -278,17 +281,14 @@ private fun DashboardGrid(tiles: List<@Composable () -> Unit>) {
     }
 }
 
-/** One dashboard tile, merged into a single TalkBack stop. */
+/** One glass dashboard tile, merged into a single TalkBack stop. */
 @Composable
 private fun StatusTile(label: String, content: @Composable ColumnScope.() -> Unit) {
-    Surface(
+    GlassSurface(
         modifier = Modifier
             .fillMaxWidth()
             .semantics(mergeDescendants = true) { },
         shape = MaterialTheme.shapes.large,
-        color = Glimpse.colors.surface,
-        contentColor = Glimpse.colors.onBackground,
-        border = BorderStroke(1.dp, Glimpse.colors.outline),
     ) {
         Column(
             modifier = Modifier.padding(Glimpse.spacing.l),
