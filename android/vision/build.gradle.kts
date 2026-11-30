@@ -33,6 +33,7 @@ dependencies {
     implementation(project(":core:common"))
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.okhttp)
     api(libs.mlkit.text.recognition)
     api(libs.mlkit.text.recognition.devanagari)
 }

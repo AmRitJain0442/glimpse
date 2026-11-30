@@ -41,8 +41,8 @@ fun AskGlimpseCard() {
     var text by rememberSaveable { mutableStateOf("") }
     var status by remember { mutableStateOf<String?>(null) }
 
-    fun send() {
-        val request = text.trim()
+    fun send(value: String = text) {
+        val request = value.trim()
         if (request.isEmpty()) { status = "Type or dictate a request first."; return }
         val controller = GlimpseControllerHolder.controller
         if (controller == null) {
@@ -51,7 +51,7 @@ fun AskGlimpseCard() {
         }
         controller.submitTypedRequest(request, source = "ask-box")
         status = "Asked: $request. Glimpse will answer out loud."
-        text = ""
+        if (value == text) text = ""
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(Glimpse.spacing.m)) {
@@ -64,13 +64,14 @@ fun AskGlimpseCard() {
             value = text,
             onValueChange = { text = it },
             label = { Text("Your request") },
-            placeholder = { Text("What time is it?") },
+            placeholder = { Text("Is there a wallet in front of me?") },
             modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Your request for Glimpse" },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { send() }),
             minLines = 2,
         )
-        PrimaryButton(text = "Ask", accessibilityLabel = "Ask Glimpse", onClick = ::send)
+        PrimaryButton(text = "Ask", accessibilityLabel = "Ask Glimpse", onClick = { send() })
+        SecondaryButton(text = "Start Live View", onClick = { send("start live view") })
         SecondaryButton(
             text = "Get Wispr Flow",
             accessibilityLabel = "Open Wispr Flow in the Play Store",

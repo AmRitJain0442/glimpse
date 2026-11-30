@@ -117,6 +117,7 @@ interface GlimpseA11yDependencies {
 
     /** True once a Gemini key is configured (errands, look, recovery need it). */
     fun hasLlmKey(): Boolean = false
+    fun cameraDetector(): ai.glimpse.perception.ObjectDetector? = null
 
     /** Sign in to the cloud ahead of the first request, so the first answer isn't the slow one. */
     fun warmUp() {}

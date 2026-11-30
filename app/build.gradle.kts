@@ -36,6 +36,7 @@ kotlin {
 
 dependencies {
     implementation(project(":android:a11y"))
+    implementation(project(":android:vision"))
     implementation(project(":core:policy"))
     implementation(project(":core:audit"))
     implementation(project(":core:intent"))

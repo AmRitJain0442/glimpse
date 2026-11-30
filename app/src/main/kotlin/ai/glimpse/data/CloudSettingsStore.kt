@@ -5,6 +5,7 @@ import ai.glimpse.llm.ElevenLabsCloudVoice
 import ai.glimpse.llm.GeminiSpeechSynthesizer
 import ai.glimpse.llm.ServiceAccount
 import ai.glimpse.security.KeystoreAesGcmCipher
+import ai.glimpse.vision.LocateAnythingDetector
 import android.content.Context
 import java.util.Base64
 
@@ -43,6 +44,26 @@ class CloudSettingsStore(context: Context, private val cipher: AuditCipher = Key
 
     fun serviceAccountJson(): String = getSecret(KEY_SA)
 
+    fun cameraResearchEndpoint(): String = getSecret(KEY_CAMERA_RESEARCH).substringBefore('\n')
+
+    fun cameraResearchDetector(): LocateAnythingDetector? {
+        val parts = getSecret(KEY_CAMERA_RESEARCH).split('\n', limit = 2)
+        if (parts.size != 2) return null
+        return runCatching { LocateAnythingDetector(parts[0], parts[1]) }.getOrNull()
+    }
+
+    fun saveCameraResearch(endpoint: String, token: String) {
+        val secret = token.trim()
+        val address = endpoint.trim()
+        require(secret.isNotBlank() && secret.none(Char::isWhitespace) && address.none(Char::isWhitespace))
+        LocateAnythingDetector(address, secret) // Validate before changing persisted settings.
+        putSecret(KEY_CAMERA_RESEARCH, "$address\n$secret")
+    }
+
+    fun clearCameraResearch() {
+        putSecret(KEY_CAMERA_RESEARCH, null)
+    }
+
     fun serviceAccount(): ServiceAccount? {
         val json = serviceAccountJson()
         saCache?.takeIf { it.first == json }?.let { return it.second }
@@ -73,5 +94,6 @@ class CloudSettingsStore(context: Context, private val cipher: AuditCipher = Key
     private companion object {
         const val KEY_SA = "vertex_sa_enc"
         const val KEY_ELEVEN = "eleven_key_enc"
+        const val KEY_CAMERA_RESEARCH = "camera_research_enc"
     }
 }

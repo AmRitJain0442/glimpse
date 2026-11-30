@@ -60,6 +60,7 @@ interface AssistantPorts : ErrandConversation {
     /** Capture with framing guidance and answer on device / in the cloud per the router table. */
     suspend fun look(kind: PerceptionQueryKind, question: String): String
     suspend fun startLive(question: String?): String
+    suspend fun stopLive(): String = "Live View is already off."
     /** Returns null when the watcher started, or a spoken reason why it couldn't. */
     suspend fun armWatcher(target: WatchTarget): String?
     suspend fun disarmWatchers()
@@ -87,6 +88,8 @@ interface AssistantPorts : ErrandConversation {
     /** Opens pairing for AI glasses (phone side). Devices without glasses support say so. */
     suspend fun pairGlasses(): String = "Glasses aren't supported on this device yet."
 }
+
+const val LIVE_WINDOW_SECONDS = 30
 
 /** What's on screen when the user spoke. Banking/UPI/OTP screens never leave the device. */
 data class ScreenContext(
@@ -144,9 +147,14 @@ class GlimpseAssistant(
 ) {
     @Volatile private var lastAiGuess: String? = null
     @Volatile private var lastActivity: String = "use my phone"
+    private var lastMenuRead: LocalDateTime? = null
 
     suspend fun handle(utterance: String, heard: SpeechReadback?, screen: ScreenContext, ports: AssistantPorts): String {
-        val request = grammar.parse(utterance)
+        val parsed = grammar.parse(utterance)
+        val request = if (parsed is AssistantRequest.Freeform &&
+            lastMenuRead?.let { java.time.Duration.between(it, deps.now()).seconds in 0..90 } == true &&
+            ai.glimpse.perception.CameraGrounding.isMenuPriceQuestion(utterance)
+        ) AssistantRequest.Look(PerceptionQueryKind.MENU, utterance) else parsed
         val reply = try {
             dispatch(request, utterance, heard, screen, ports)
         } catch (c: CancellationException) {
@@ -173,11 +181,15 @@ class GlimpseAssistant(
             errandOutcome(runner.resume(ports.routeEnvironment(), ports), TaskKind.GROCERY)
         }
         AssistantRequest.CheckPayment -> if (screen.root == null) "Payment checks read your phone's screen. Open the payment on your phone and ask there." else checkPayment(screen)
-        is AssistantRequest.Look -> look(request, ports)
-        is AssistantRequest.LiveView -> when (val q = deps.entitlements.check(Feature.LIVE_SECONDS, 10)) {
+        is AssistantRequest.Look -> if (screen.isSensitive) "Close the sensitive screen before using the camera." else look(request, ports)
+        is AssistantRequest.LiveView -> if (screen.isSensitive) "Close the sensitive screen before starting Live View."
+        else when (val q = deps.entitlements.check(Feature.LIVE_SECONDS, LIVE_WINDOW_SECONDS)) {
             is QuotaDecision.Exhausted -> q.spoken
-            is QuotaDecision.Allowed -> ports.startLive(request.question)
+            is QuotaDecision.Allowed -> ports.startLive(request.question).also {
+                if (it.isBlank()) deps.entitlements.consume(Feature.LIVE_SECONDS, LIVE_WINDOW_SECONDS)
+            }
         }
+        AssistantRequest.StopLiveView -> ports.stopLive()
         is AssistantRequest.ArmWatcher -> ports.armWatcher(request.target) ?: run {
             deps.journal.record("Started watching for ${request.target.spokenName}.")
             "Watching for ${request.target.spokenName}. I'll stay quiet until I see it. Hold the phone up, camera facing the road."
@@ -266,11 +278,12 @@ class GlimpseAssistant(
         val onDeviceOnly = req.kind == PerceptionQueryKind.CURRENCY
         if (!onDeviceOnly) {
             val q = deps.entitlements.check(Feature.CLOUD_LOOK)
-            if (q is QuotaDecision.Exhausted) ports.say(q.spoken)
-            else deps.entitlements.consume(Feature.CLOUD_LOOK)
+            if (q is QuotaDecision.Exhausted) return q.spoken
+            deps.entitlements.consume(Feature.CLOUD_LOOK)
         }
         lastActivity = "check something with the camera"
         val answer = ports.look(req.kind, req.question)
+        lastMenuRead = if (req.kind == PerceptionQueryKind.MENU && answer.startsWith("The menu appears to say:")) deps.now() else null
         val kind = when (req.kind) {
             PerceptionQueryKind.CURRENCY -> TaskKind.CURRENCY
             PerceptionQueryKind.MEDICINE -> TaskKind.MEDICINE

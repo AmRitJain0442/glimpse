@@ -126,6 +126,10 @@ fun SettingsScreen(
         }
 
         EnterItem(index = 3) {
+            GlimpseCard { CameraResearchSettings() }
+        }
+
+        EnterItem(index = 3) {
             GlimpseCard { WakeWordSettings() }
         }
 

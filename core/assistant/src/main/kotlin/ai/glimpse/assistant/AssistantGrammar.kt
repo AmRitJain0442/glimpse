@@ -16,6 +16,7 @@ sealed interface AssistantRequest {
     data class Help(val contactName: String?) : AssistantRequest
     data class Look(val kind: PerceptionQueryKind, val question: String) : AssistantRequest
     data class LiveView(val question: String?) : AssistantRequest
+    data object StopLiveView : AssistantRequest
     data class ArmWatcher(val target: WatchTarget) : AssistantRequest
     data object DisarmWatchers : AssistantRequest
     data class MarkSpot(val label: String) : AssistantRequest
@@ -72,7 +73,8 @@ class AssistantGrammar(private val perception: PerceptionRouter = PerceptionRout
 
         if (eq("check this payment", "is this payee right", "check the payee", "verify payment", "payment check karo", "kya ye sahi hai")) return AssistantRequest.CheckPayment
 
-        if (eq("live", "live view", "start live", "live dekho")) return AssistantRequest.LiveView(null)
+        if (eq("live", "live view", "start live", "start live view", "live dekho")) return AssistantRequest.LiveView(null)
+        if (eq("stop live", "stop live view", "close camera", "camera band karo")) return AssistantRequest.StopLiveView
 
         WatcherSet.parseRequest(raw)?.takeIf { starts("tell me when", "buzz when", "watch for", "batana jab") || has("wali bus", "aaye to batana") }
             ?.let { return AssistantRequest.ArmWatcher(it) }
@@ -122,6 +124,12 @@ class AssistantGrammar(private val perception: PerceptionRouter = PerceptionRout
     }
 
     private fun isLookRequest(t: String): Boolean {
+        if (perception.classify(t) == PerceptionQueryKind.MENU &&
+            listOf("read", "what", "how much", "tell me", "show me", "menu", "padho", "मेनू", "पढ़ो").any(t::startsWith)) return true
+        if (ai.glimpse.perception.CameraGrounding.target(t) != null &&
+            (t.contains("in front") || t.contains("ahead") || t.startsWith("look for ") ||
+                t.startsWith("find my ") || t.startsWith("locate my ") ||
+                t.startsWith("is there a ") || t.startsWith("is there an ") || t.startsWith("are there any "))) return true
         val starts = listOf(
             "look", "what's in front", "whats in front", "what is in front", "what am i holding", "what is this", "what's this", "whats this",
             "read this", "read the", "is the", "is this", "which note", "count", "kya hai ye", "ye kya hai", "ye kaunsa", "dekho", "padho", "देखो", "पढ़ो",

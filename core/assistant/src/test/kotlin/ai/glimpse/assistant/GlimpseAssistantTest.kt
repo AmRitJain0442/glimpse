@@ -180,6 +180,9 @@ class GlimpseAssistantTest {
         assertEquals(AssistantRequest.PairGlasses, g.parse("pair my glasses"))
         assertEquals(PerceptionQueryKind.SCENE, (g.parse("look") as AssistantRequest.Look).kind)
         assertEquals(AssistantRequest.LiveView(null), g.parse("live view"))
+        assertEquals(AssistantRequest.StopLiveView, g.parse("stop live view"))
+        assertEquals(PerceptionQueryKind.SCENE, (g.parse("Is there a wallet in front of me?") as AssistantRequest.Look).kind)
+        assertEquals(PerceptionQueryKind.MENU, (g.parse("What are the prices for dosa and idli on the menu?") as AssistantRequest.Look).kind)
     }
 
     @Test

@@ -43,6 +43,7 @@ Your next push-to-talk after a question ("Say confirm order") answers that quest
 | M5 | Compose-anywhere: routing read-back, summary, "read exactly", "spell it", 3 s stop window, T3 for boss/HR | `core/compose/*`, `GlimpseAssistant.compose` | ✅ · 📱 send-button ids for WhatsApp and Gmail |
 | M5 | Per-contact register | `core/compose/ContactRegister.kt` | 🧩 learner built; not fed from message history yet |
 | M6 | Push-to-look: Camera2 capture, faces blurred on device before upload | `android/a11y/look/LookActivity.kt`, `LookPipeline.kt` | 📱 |
+| M6 | Phone Live View changes-only narration and voice queries for a visible item or menu price | `LookActivity.kt`, `CameraGrounding.kt` | Gemini or an optional LocateAnything research server. Menu answers quote on-device OCR. |
 | M6 | Medicine match (strength mismatch flagged, spelled names, never dosage) and expiry finder (parsed dates only) | `core/perception/MedicineMatcher.kt`, `ExpiryFinder.kt`, `AnswerShaper.kt` | ✅ · 📱 text transcribed by Gemini until on-device OCR ships, so at most "probably" |
 | M6 | Framing assistant ("move left, tilt up", auto-capture) | `core/perception/FramingAssistant.kt` | 🧩 needs a live detector feed |
 | M7 | Human fallback: WhatsApp to a trusted contact with context and the AI's guess | `core/assist/Safety.kt` | ✅ · 📱 user taps video call; sensitive screens withheld |
@@ -142,7 +143,7 @@ Your next push-to-talk after a question ("Say confirm order") answers that quest
 | "Hey Glimpse" on the glasses (taught on the glasses; pauses while the talk button or speech is active) | `glasses/ml2/GlassesWakeWord.kt` | ✅ link and brain · 📱 on ML2 |
 | Shared camera pipeline and on-device OCR for phone and glasses | `android/vision/*` | ✅ builds |
 | SOS from glasses without a SIM via an HTTPS relay | `GlassesStandalone` SOS channels | 📱 needs a relay URL |
-| Live view through the glasses | | ⏳ no Live transport (same as the phone) |
+| Live view through the glasses | | ⏳ Phone Live View uses the handset camera. Glasses still support one-shot Look. |
 | Low-vision visual aids on the ML2 display (G5) | | ⏳ optional, not started |
 
 ## Phase 3 and 4
