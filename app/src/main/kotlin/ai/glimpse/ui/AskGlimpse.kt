@@ -77,6 +77,16 @@ fun AskGlimpseCard() {
         PrimaryButton(text = "Ask", accessibilityLabel = "Ask Glimpse", onClick = { send() })
         SecondaryButton(text = "Start Live View", onClick = { send("start live view") })
         SecondaryButton(
+            text = "Start Read Mode",
+            accessibilityLabel = "Start read mode: the camera stays open and Glimpse reads out any text in front of it.",
+            onClick = { send("read mode") },
+        )
+        SecondaryButton(
+            text = "Start Walk Mode",
+            accessibilityLabel = "Start walk mode: camera and walking directions together. Type a place first to walk there.",
+            onClick = { send(text.trim().takeIf { it.isNotEmpty() }?.let { "walk mode to $it" } ?: "walk mode") },
+        )
+        SecondaryButton(
             text = "Get Wispr Flow",
             accessibilityLabel = "Open Wispr Flow in the Play Store",
             onClick = {

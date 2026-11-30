@@ -164,6 +164,18 @@ class LookPipeline(
 
     suspend fun narrateLive(detections: List<Detection>): String = grounding.narrate(detections)
 
+    /** Read mode: every line of printed text in the frame, top to bottom (faces blurred first). */
+    suspend fun liveText(jpeg: ByteArray): List<String> {
+        val prepared = withContext(Dispatchers.Default) { prepare(jpeg, keepFaces = false) } ?: return emptyList()
+        if (prepared.quality.brightness < 0.12f) return emptyList()
+        return transcribe(prepared.jpeg)
+    }
+
+    /** What read mode says for [lines]: a cloud transcript, so "probably", and never advice. */
+    fun readAloud(lines: List<String>): String =
+        SafetyLanguageGuard.check("It probably says: ${lines.joinToString(". ").take(700)}").text
+            .ifBlank { "I can read it, but I can't advise on that. Say help to ask someone." }
+
     private suspend fun withTranscript(p: Prepared, render: (OcrResult) -> String): String {
         val lines = transcribe(p.jpeg)
         if (lines.isEmpty()) return "I can't find any text. Hold it closer, flat to the camera."

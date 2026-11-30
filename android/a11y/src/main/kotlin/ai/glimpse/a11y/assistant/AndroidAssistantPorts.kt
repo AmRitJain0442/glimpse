@@ -1,6 +1,7 @@
 package ai.glimpse.a11y.assistant
 
 import ai.glimpse.a11y.GlimpseServiceController
+import ai.glimpse.a11y.look.LiveMode
 import ai.glimpse.a11y.look.LookCoordinator
 import ai.glimpse.vision.LookPipeline
 import ai.glimpse.agent.AgentEarcon
@@ -95,10 +96,59 @@ class AndroidAssistantPorts(
     }
 
     override suspend fun startLive(question: String?): String {
-        val pipeline = look ?: return "Set up Gemini in Glimpse settings to use Live View."
+        if (look == null) return "Set up Gemini in Glimpse settings to use Live View."
+        if (!runLive(LIVE_WINDOW_SECONDS, LiveMode.LIVE)) return "I couldn't start Live View. Check the camera permission or stop the current session first."
+        // Short: Live View stays quiet while Glimpse talks, so a long intro eats the window.
+        say("Live View on, $LIVE_WINDOW_SECONDS seconds. Keep using your cane or guide.")
+        return ""
+    }
+
+    /** The assistant speaks walk mode's own introduction (after the route), so nothing is said here. */
+    override suspend fun startWalkMode(seconds: Int): String {
+        if (look == null) return "Set up Gemini in Glimpse settings to use walk mode."
+        LookCoordinator.stopLive() // a running Live View hands over to walk mode
+        return if (runLive(seconds, LiveMode.WALK)) "" else "I couldn't start the camera. Check the camera permission and try again."
+    }
+
+    override suspend fun walkingNavigationActive(): Boolean = walking?.isActive == true
+
+    override suspend fun startReadMode(seconds: Int): String {
+        val pipeline = look ?: return "Set up Gemini in Glimpse settings to use read mode."
+        LookCoordinator.stopLive() // a running Live View hands over to read mode
+        var lastRead = emptySet<String>()
+        var failures = 0
+        val started = LookCoordinator.startLive(context, seconds, LiveMode.READ) frameLoop@{ frame ->
+            controller.cameraBusyReason()?.takeIf { it != "speaking" }
+                ?.let { return@frameLoop cameraLog("frame skipped: $it") }
+            if (SystemClock.elapsedRealtime() - frame.capturedAt > 2_500) return@frameLoop cameraLog("frame skipped: stale")
+            try {
+                val began = SystemClock.elapsedRealtime()
+                val lines = withTimeoutOrNull(8_000) { pipeline.liveText(frame.jpeg) } ?: error("Text reading timed out")
+                failures = 0
+                LookCoordinator.publishText(lines)
+                cameraLog("read ${lines.size} lines in ${SystemClock.elapsedRealtime() - began} ms") // never the text itself
+                if (lines.isEmpty() || !controller.canNarrateCamera()) return@frameLoop
+                // Transcripts jitter frame to frame: only clearly new text is read again.
+                val words = lines.joinToString(" ").lowercase().split(Regex("\\W+")).filter { it.length > 1 }.toSet()
+                val overlap = if (words.isEmpty() || lastRead.isEmpty()) 0.0 else (words intersect lastRead).size.toDouble() / (words union lastRead).size
+                if (overlap >= 0.6) return@frameLoop
+                say(pipeline.readAloud(lines))
+                lastRead = words
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                cameraLog("reading failed: ${e::class.simpleName}: ${e.message?.take(160)}")
+                if (++failures == 2 && controller.canNarrateCamera()) say("Reading is temporarily unavailable.")
+            }
+        }
+        return if (started) "" else "I couldn't start the camera. Check the camera permission and try again."
+    }
+
+    private suspend fun runLive(seconds: Int, mode: LiveMode): Boolean {
+        val pipeline = look ?: return false
         var lastSpoken = emptyList<String>()
         var failures = 0
-        val started = LookCoordinator.startLive(context) frameLoop@{ frame ->
+        return LookCoordinator.startLive(context, seconds, mode) frameLoop@{ frame ->
             // Analysing is silent, so it may run while Glimpse is still talking; only the spoken
             // narration waits. Skip analysis while the user is talking to Glimpse.
             controller.cameraBusyReason()?.takeIf { it != "speaking" }
@@ -109,6 +159,7 @@ class AndroidAssistantPorts(
                 val detections = withTimeoutOrNull(6_000) { pipeline.liveObservations(frame.jpeg) }
                     ?: error("Camera analysis timed out")
                 failures = 0
+                LookCoordinator.publish(detections)
                 val visible = CameraGrounding.sightings(detections)
                 cameraLog("detected in ${SystemClock.elapsedRealtime() - began} ms: ${visible.ifEmpty { listOf("nothing") }.joinToString("; ")}")
                 if (visible.toSet() == lastSpoken.toSet() || !controller.canNarrateCamera()) return@frameLoop // order jitters with box size
@@ -128,10 +179,6 @@ class AndroidAssistantPorts(
                 if (++failures == 2 && controller.canNarrateCamera()) say("Camera analysis is temporarily unavailable.")
             }
         }
-        if (!started) return "I couldn't start Live View. Check the camera permission or stop the current session first."
-        // Short: Live View stays quiet while Glimpse talks, so a long intro eats the window.
-        say("Live View on, $LIVE_WINDOW_SECONDS seconds. Keep using your cane or guide.")
-        return ""
     }
 
     /** Labels, timings and error types only; never image or speech content. */

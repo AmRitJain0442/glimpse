@@ -33,10 +33,23 @@ import android.view.Gravity
 import android.view.Surface
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityManager
+import android.graphics.Canvas
+import android.graphics.Outline
+import android.graphics.Paint
+import android.graphics.RectF
+import android.view.TextureView
+import android.view.View
+import android.view.ViewOutlineProvider
+import android.view.WindowInsets
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import ai.glimpse.assistant.LIVE_WINDOW_SECONDS
+import ai.glimpse.a11y.nav.WalkingNavigator
+import ai.glimpse.perception.CameraGrounding
+import ai.glimpse.perception.Detection
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -47,10 +60,23 @@ import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
+/** What a live camera session is for: plain Live View, walk mode (with the route) or read mode. */
+enum class LiveMode { LIVE, WALK, READ }
+
 /** One captured still, kept in memory only for the length of the request (PRD §8.2). */
 class LookCapture(val jpeg: ByteArray, val capturedAt: Long = SystemClock.elapsedRealtime())
 
-internal class CameraRequest(val id: Long, val live: (suspend (LookCapture) -> Unit)? = null) {
+internal class CameraRequest(
+    val id: Long,
+    val live: (suspend (LookCapture) -> Unit)? = null,
+    val windowSeconds: Int = LIVE_WINDOW_SECONDS,
+    val mode: LiveMode = LiveMode.LIVE,
+) {
+    val walk: Boolean get() = mode == LiveMode.WALK
+    /** The latest Live View detections, drawn over the preview. Labels and boxes only. */
+    @Volatile var detections: List<Detection> = emptyList()
+    /** Read mode: the latest text in view (null until the first frame is read). */
+    @Volatile var text: List<String>? = null
     val closed = CompletableDeferred<Unit>()
     val frames = Channel<LookCapture>(Channel.CONFLATED)
     val snapshot = AtomicReference<CompletableDeferred<LookCapture?>?>()
@@ -109,8 +135,13 @@ object LookCoordinator {
         }
     }
 
-    suspend fun startLive(context: Context, onFrame: suspend (LookCapture) -> Unit): Boolean {
-        val request = CameraRequest(ids.incrementAndGet(), onFrame)
+    suspend fun startLive(
+        context: Context,
+        windowSeconds: Int = LIVE_WINDOW_SECONDS,
+        mode: LiveMode = LiveMode.LIVE,
+        onFrame: suspend (LookCapture) -> Unit,
+    ): Boolean {
+        val request = CameraRequest(ids.incrementAndGet(), onFrame, windowSeconds, mode)
         if (!active.compareAndSet(null, request) || !open(context, request)) return false
         var ready = false
         // A first-time permission prompt navigated with TalkBack takes far longer than a camera warm-up.
@@ -126,6 +157,16 @@ object LookCoordinator {
         } finally {
             if (!ready) finish(request)
         }
+    }
+
+    /** Shows the latest Live View detections on the open camera screen. */
+    fun publish(detections: List<Detection>) {
+        active.get()?.takeIf { it.live != null }?.detections = detections
+    }
+
+    /** Shows the latest read-mode text on the open camera screen. */
+    fun publishText(lines: List<String>) {
+        active.get()?.takeIf { it.live != null }?.text = lines
     }
 
     fun stopLive(): Boolean {
@@ -257,6 +298,18 @@ class LookActivity : Activity() {
     private val scope = MainScope()
     private var request: CameraRequest? = null
     @Volatile private var stopped = false
+    /** Live View's on-screen preview; one-shot Look keeps its preview off screen. */
+    private var liveTexture: SurfaceTexture? = null
+    private var ownsTexture = false
+    private var permitted = false
+    private var started = false
+    private var detectionOverlay: DetectionOverlay? = null
+    private var seeingText: TextView? = null
+    private var navPanel: View? = null
+    private var navTitle: TextView? = null
+    private var navDirection: TextView? = null
+    private var navStatus: TextView? = null
+    private var readText: TextView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -264,46 +317,8 @@ class LookActivity : Activity() {
             ?: return finish()
         request = capture
         val live = capture.live
-        setContentView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            val solid = LookStyle.solidSurfaces(context)
-            background = LookStyle.backdrop(context, solid)
-            val gutter = LookStyle.dp(context, 20f)
-            setPadding(gutter, gutter, gutter, gutter)
-            // A frosted panel over the glow. The panel is decorative: it has no text of its own.
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                background = LookStyle.panel(context, solid)
-                val pad = LookStyle.dp(context, 28f)
-                setPadding(pad, pad, pad, pad)
-                elevation = LookStyle.dp(context, 12f).toFloat()
-                addView(TextView(context).apply {
-                    text = if (live == null) "Looking" else
-                        "Live View\nCamera snapshots are sent for analysis. Hold Volume Down to ask about what you see."
-                    gravity = Gravity.CENTER
-                    textSize = if (live == null) 28f else 20f
-                    setTextColor(LookPalette.ON_BACKGROUND.toInt())
-                    typeface = LookStyle.typeface(context, Typeface.NORMAL)
-                    setLineSpacing(0f, 1.25f)
-                }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-                if (live != null) addView(Button(context).apply {
-                    text = "Stop Live View"
-                    setOnClickListener { LookCoordinator.finish(capture) }
-                    isAllCaps = false
-                    textSize = 18f
-                    typeface = LookStyle.typeface(context, Typeface.BOLD)
-                    setTextColor(LookPalette.ON_PRIMARY.toInt())
-                    background = LookStyle.primaryPill(context)
-                    stateListAnimator = null
-                    minHeight = LookStyle.dp(context, 56f)
-                    minimumHeight = LookStyle.dp(context, 56f)
-                }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = LookStyle.dp(context, 24f)
-                })
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        })
+        val solid = LookStyle.solidSurfaces(this)
+        setContentView(if (live == null) lookingLayout(solid) else liveLayout(capture, solid))
         scope.launch {
             capture.closed.await()
             finish()
@@ -312,22 +327,187 @@ class LookActivity : Activity() {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             scope.launch {
                 capture.ready.await()
-                withTimeoutOrNull(LIVE_WINDOW_SECONDS * 1_000L) {
+                withTimeoutOrNull(capture.windowSeconds * 1_000L) {
                     for (frame in capture.frames) live(frame)
                 }
                 LookCoordinator.finish(capture)
+            }
+            scope.launch {
+                while (true) {
+                    refreshLive(capture)
+                    delay(REFRESH_MS)
+                }
             }
         }
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.CAMERA), REQ_CAMERA)
         } else {
-            start()
+            permitted = true
+            maybeStart()
         }
+    }
+
+    /** One-shot Look: a single frosted panel while the still is taken. */
+    private fun lookingLayout(solid: Boolean): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        background = LookStyle.backdrop(context, solid)
+        val gutter = LookStyle.dp(context, 20f)
+        setPadding(gutter, gutter, gutter, gutter)
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = LookStyle.panel(context, solid)
+            val pad = LookStyle.dp(context, 28f)
+            setPadding(pad, pad, pad, pad)
+            elevation = LookStyle.dp(context, 12f).toFloat()
+            addView(text(context, "Looking", 28f, Typeface.NORMAL).apply { gravity = Gravity.CENTER }, matchWrap())
+        }, matchWrap())
+    }
+
+    /**
+     * Live View and walk mode: the camera with what Glimpse sees boxed on it, a "What I see"
+     * panel, and (while walking, or in walk mode) the route panel, over the app's glass backdrop.
+     */
+    private fun liveLayout(capture: CameraRequest, solid: Boolean): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        background = LookStyle.backdrop(context, solid)
+        val gutter = LookStyle.dp(context, 16f)
+        val gap = LookStyle.dp(context, 12f)
+        setOnApplyWindowInsetsListener { v, insets ->
+            val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            v.setPadding(gutter + bars.left, gutter + bars.top, gutter + bars.right, gutter + bars.bottom)
+            insets
+        }
+
+        val title = when (capture.mode) { LiveMode.WALK -> "Walk mode"; LiveMode.READ -> "Read mode"; LiveMode.LIVE -> "Live View" }
+        addView(text(context, title, 26f, Typeface.BOLD).apply {
+            setTextColor(LookPalette.PRIMARY.toInt())
+            isAccessibilityHeading = true
+        }, matchWrap())
+        addView(text(context, "Camera snapshots are sent for analysis. Hold Volume Down to ask about what you see.", 14f, Typeface.NORMAL).apply {
+            alpha = 0.85f
+        }, matchWrap().apply { topMargin = LookStyle.dp(context, 4f); bottomMargin = gap })
+
+        // The camera, 3:4 like the sensor, with detections drawn on top.
+        val preview = TextureView(context).apply {
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
+                    liveTexture = st
+                    maybeStart()
+                }
+                override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) = Unit
+                override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean = true
+                override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
+            }
+        }
+        val boxes = DetectionOverlay(context).also { detectionOverlay = it }
+        val radius = LookStyle.dp(context, 24f).toFloat()
+        val frame = AspectFrame(context, 3f / 4f).apply {
+            contentDescription = "Camera view"
+            setBackgroundColor(LookPalette.PANEL.toInt())
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) = outline.setRoundRect(0, 0, view.width, view.height, radius)
+            }
+            clipToOutline = true
+            addView(preview, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            addView(boxes, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        }
+        addView(FrameLayout(context).apply {
+            addView(frame, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER))
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        // Read mode: the text in view, scrollable, read aloud as it changes.
+        if (capture.mode == LiveMode.READ) addView(panel(context, solid).apply {
+            addView(label(context, "Text in view"), matchWrap())
+            addView(android.widget.ScrollView(context).apply {
+                isVerticalScrollBarEnabled = true
+                readText = text(context, "Hold the text steady in front of the camera…", 18f, Typeface.NORMAL).also { addView(it) }
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LookStyle.dp(context, 190f)).apply {
+                topMargin = LookStyle.dp(context, 4f)
+            })
+        }, matchWrap().apply { topMargin = gap })
+
+        // What Glimpse sees right now.
+        if (capture.mode != LiveMode.READ) addView(panel(context, solid).apply {
+            addView(label(context, "What I see"), matchWrap())
+            seeingText = text(context, "Looking…", 18f, Typeface.NORMAL).also {
+                addView(it, matchWrap().apply { topMargin = LookStyle.dp(context, 4f) })
+            }
+        }, matchWrap().apply { topMargin = gap })
+
+        // The route, while walking directions run (always shown in walk mode).
+        navPanel = panel(context, solid).apply {
+            navTitle = label(context, "Walking directions").also { addView(it, matchWrap()) }
+            navDirection = text(context, "", 20f, Typeface.BOLD).also {
+                addView(it, matchWrap().apply { topMargin = LookStyle.dp(context, 4f) })
+            }
+            navStatus = text(context, "", 15f, Typeface.NORMAL).apply { alpha = 0.85f }.also {
+                addView(it, matchWrap().apply { topMargin = LookStyle.dp(context, 4f) })
+            }
+            visibility = if (capture.walk) View.VISIBLE else View.GONE
+        }.also { addView(it, matchWrap().apply { topMargin = gap }) }
+
+        addView(Button(context).apply {
+            text = when (capture.mode) { LiveMode.WALK -> "Stop Walk Mode"; LiveMode.READ -> "Stop Read Mode"; LiveMode.LIVE -> "Stop Live View" }
+            setOnClickListener {
+                if (capture.walk) WalkingNavigator.current?.stop()
+                LookCoordinator.finish(capture)
+            }
+            isAllCaps = false
+            textSize = 18f
+            typeface = LookStyle.typeface(context, Typeface.BOLD)
+            setTextColor(LookPalette.ON_PRIMARY.toInt())
+            background = LookStyle.primaryPill(context)
+            stateListAnimator = null
+            minHeight = LookStyle.dp(context, 56f)
+            minimumHeight = LookStyle.dp(context, 56f)
+        }, matchWrap().apply { topMargin = gap })
+    }
+
+    private fun refreshLive(capture: CameraRequest) {
+        val detections = capture.detections
+        detectionOverlay?.show(detections)
+        val seen = CameraGrounding.sightings(detections).take(4)
+        setIfChanged(seeingText, if (seen.isEmpty()) "Nothing I'm sure of yet." else seen.joinToString("\n") { it.replaceFirstChar(Char::uppercase) })
+
+        capture.text?.let { lines ->
+            setIfChanged(readText, if (lines.isEmpty()) "No text in view yet. Hold it closer, flat to the camera." else lines.joinToString("\n"))
+        }
+        val nav = WalkingNavigator.current?.panel()?.takeIf { capture.mode != LiveMode.READ }
+        navPanel?.visibility = if (nav != null || capture.walk) View.VISIBLE else View.GONE
+        if (nav == null) {
+            setIfChanged(navTitle, "Walking directions")
+            setIfChanged(navDirection, "No route yet")
+            setIfChanged(navStatus, "Say: navigate to, and a place.")
+        } else {
+            setIfChanged(navTitle, "Walking to ${nav.destination}")
+            setIfChanged(navDirection, nav.lastDirection ?: "Starting…")
+            setIfChanged(navStatus, nav.status)
+        }
+    }
+
+    private fun setIfChanged(view: TextView?, value: String) {
+        if (view != null && view.text.toString() != value) view.text = value
+    }
+
+    private fun maybeStart() {
+        val capture = request ?: return
+        if (!permitted || started) return
+        if (capture.live != null && liveTexture == null) return
+        started = true
+        start()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQ_CAMERA && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) start() else fail()
+        if (requestCode == REQ_CAMERA && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+            permitted = true
+            maybeStart()
+        } else {
+            fail()
+        }
     }
 
     private fun start() {
@@ -374,7 +554,7 @@ class LookActivity : Activity() {
                         return
                     }
                     camera = device
-                    val st = SurfaceTexture(0).apply { setDefaultBufferSize(640, 480) }
+                    val st = (liveTexture ?: SurfaceTexture(0).also { ownsTexture = true }).apply { setDefaultBufferSize(640, 480) }
                     texture = st
                     val preview = Surface(st).also { previewSurface = it }
                     val executor = Executor { h.post(it) }
@@ -451,7 +631,7 @@ class LookActivity : Activity() {
             camera?.close()
             reader?.close()
             previewSurface?.release()
-            texture?.release()
+            if (ownsTexture) texture?.release()
             thread?.quitSafely()
         }
         super.onStop()
@@ -462,5 +642,95 @@ class LookActivity : Activity() {
         const val REQ_CAMERA = 41
         const val WARMUP_MS = 1_200L
         const val SAMPLE_MS = 2_500L
+        const val REFRESH_MS = 500L
+
+        fun matchWrap() = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+
+        fun text(context: Context, value: String, sizeSp: Float, style: Int) = TextView(context).apply {
+            text = value
+            textSize = sizeSp
+            setTextColor(LookPalette.ON_BACKGROUND.toInt())
+            typeface = LookStyle.typeface(context, style)
+            setLineSpacing(0f, 1.2f)
+        }
+
+        fun label(context: Context, value: String) = text(context, value, 13f, Typeface.BOLD).apply {
+            setTextColor(LookPalette.PRIMARY.toInt())
+            letterSpacing = 0.04f
+        }
+
+        fun panel(context: Context, solid: Boolean) = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            background = LookStyle.panel(context, solid)
+            val pad = LookStyle.dp(context, 18f)
+            setPadding(pad, LookStyle.dp(context, 14f), pad, LookStyle.dp(context, 14f))
+        }
+    }
+}
+
+/** Keeps the camera preview at the sensor's aspect ratio, as large as fits. */
+private class AspectFrame(context: Context, private val widthOverHeight: Float) : FrameLayout(context) {
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val maxW = MeasureSpec.getSize(widthMeasureSpec)
+        val maxH = MeasureSpec.getSize(heightMeasureSpec)
+        var w = maxW
+        var h = (maxW / widthOverHeight).toInt()
+        if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED && h > maxH) {
+            h = maxH
+            w = (maxH * widthOverHeight).toInt()
+        }
+        super.onMeasure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+    }
+}
+
+/** Boxes and labels for Live View detections (normalized 0..1 boxes), in the app's green. */
+private class DetectionOverlay(context: Context) : View(context) {
+    private var detections: List<Detection> = emptyList()
+    private val density = context.resources.displayMetrics.density
+    private val box = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 3f * density
+        color = LookPalette.PRIMARY.toInt()
+    }
+    private val chip = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = LookPalette.PRIMARY.toInt() }
+    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = LookPalette.ON_PRIMARY.toInt()
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14f, context.resources.displayMetrics)
+        typeface = LookStyle.typeface(context, Typeface.BOLD)
+    }
+    private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * density
+        color = LookPalette.RIM.toInt()
+    }
+
+    init {
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    fun show(next: List<Detection>) {
+        if (next == detections) return
+        detections = next
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val corner = 10f * density
+        for (d in detections) {
+            val r = RectF(d.box.left * w, d.box.top * h, d.box.right * w, d.box.bottom * h)
+            if (r.width() < 4 || r.height() < 4) continue
+            canvas.drawRoundRect(r, corner, corner, box)
+            val text = d.label
+            val padX = 8f * density
+            val chipH = label.textSize + 10f * density
+            val chipW = label.measureText(text) + padX * 2
+            val top = (r.top - chipH).takeIf { it >= 0 } ?: r.top
+            val left = r.left.coerceAtMost(w - chipW).coerceAtLeast(0f)
+            canvas.drawRoundRect(RectF(left, top, left + chipW, top + chipH), chipH / 2, chipH / 2, chip)
+            canvas.drawText(text, left + padX, top + chipH / 2 - (label.descent() + label.ascent()) / 2, label)
+        }
+        canvas.drawRoundRect(RectF(0f, 0f, w, h), 24f * density, 24f * density, rim)
     }
 }
