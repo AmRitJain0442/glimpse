@@ -58,4 +58,25 @@ class DeviceRegressionTest {
         assertEquals(AssistantRequest.StopNavigation, g.parse("Stop navigation."))
         assertEquals(AssistantRequest.OpenInMaps, g.parse("Open it in Google Maps"))
     }
+
+    @Test
+    fun `walk mode joins the camera and walking directions`() {
+        assertEquals(AssistantRequest.WalkMode("clock tower"), g.parse("Walk mode to Clock Tower."))
+        assertEquals(AssistantRequest.WalkMode("saraswati temple"), g.parse("Navigate with the camera to Saraswati Temple"))
+        assertEquals(AssistantRequest.WalkMode(null), g.parse("Start walk mode"))
+        assertEquals(AssistantRequest.StopWalkMode, g.parse("Stop walk mode."))
+        // Plain directions and plain Live View are unchanged.
+        assertEquals(AssistantRequest.Navigate("clock tower"), g.parse("Navigate to Clock Tower"))
+        assertEquals(AssistantRequest.LiveView(null), g.parse("Start live view"))
+    }
+
+    @Test
+    fun `read mode keeps reading text in view`() {
+        assertEquals(AssistantRequest.ReadMode, g.parse("Read mode"))
+        assertEquals(AssistantRequest.ReadMode, g.parse("Read everything in front of me."))
+        assertEquals(AssistantRequest.ReadMode, g.parse("Sab padho"))
+        assertEquals(AssistantRequest.StopReadMode, g.parse("Stop reading."))
+        // A one-off read is still a single snapshot.
+        assertTrue(g.parse("Read this label") is AssistantRequest.Look)
+    }
 }

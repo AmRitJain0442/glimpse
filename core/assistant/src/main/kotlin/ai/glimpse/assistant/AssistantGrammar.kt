@@ -17,6 +17,12 @@ sealed interface AssistantRequest {
     data class Look(val kind: PerceptionQueryKind, val question: String) : AssistantRequest
     data class LiveView(val question: String?) : AssistantRequest
     data object StopLiveView : AssistantRequest
+    /** Camera and walking directions together on one screen; [destination] null keeps the current route. */
+    data class WalkMode(val destination: String?) : AssistantRequest
+    data object StopWalkMode : AssistantRequest
+    /** The camera stays open and Glimpse reads out whatever text comes into view. */
+    data object ReadMode : AssistantRequest
+    data object StopReadMode : AssistantRequest
     data class ArmWatcher(val target: WatchTarget) : AssistantRequest
     data object DisarmWatchers : AssistantRequest
     data class MarkSpot(val label: String) : AssistantRequest
@@ -75,6 +81,16 @@ class AssistantGrammar(private val perception: PerceptionRouter = PerceptionRout
 
         if (eq("live", "live view", "start live", "start live view", "live dekho")) return AssistantRequest.LiveView(null)
         if (eq("stop live", "stop live view", "close camera", "camera band karo")) return AssistantRequest.StopLiveView
+        if (eq("walk mode", "start walk mode", "walking mode", "start walking mode", "camera navigation", "navigation with camera", "walk with camera", "walk with the camera"))
+            return AssistantRequest.WalkMode(null)
+        if (eq("stop walk mode", "end walk mode", "exit walk mode", "stop walking mode", "walk mode band karo")) return AssistantRequest.StopWalkMode
+        if (eq("read mode", "start read mode", "reading mode", "start reading mode", "read everything", "read everything in front of me",
+                "read all the text", "read all text", "keep reading", "read whatever you see", "read mode on", "padhte raho", "sab padho", "सब पढ़ो"))
+            return AssistantRequest.ReadMode
+        if (eq("stop read mode", "stop reading", "end read mode", "exit read mode", "stop reading mode", "read mode band karo", "padhna band karo"))
+            return AssistantRequest.StopReadMode
+        Regex("""^(?:walk mode to|start walk mode to|walking mode to|start walking mode to|navigate with (?:the )?camera to|walk with (?:the )?camera to|camera navigation to)\s+(.+)$""")
+            .find(t)?.let { return AssistantRequest.WalkMode(it.groupValues[1].trim()) }
 
         WatcherSet.parseRequest(raw)?.takeIf { starts("tell me when", "buzz when", "watch for", "batana jab") || has("wali bus", "aaye to batana") }
             ?.let { return AssistantRequest.ArmWatcher(it) }

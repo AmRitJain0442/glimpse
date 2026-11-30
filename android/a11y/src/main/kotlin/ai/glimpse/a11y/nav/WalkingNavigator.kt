@@ -56,6 +56,23 @@ class WalkingNavigator(
     @Volatile private var lastFix: NavFix? = null
     @Volatile private var azimuth: Double? = null
     @Volatile private var rerouting = false
+    /** The last direction spoken, for the walk mode screen. */
+    @Volatile private var lastSpoken: String? = null
+
+    /** What the walk mode screen shows: where to, the latest direction, and how far is left. */
+    data class Panel(val destination: String, val lastDirection: String?, val status: String)
+
+    fun panel(): Panel? {
+        val g = guide?.takeIf { !it.finished } ?: return null
+        val fix = lastFix
+        val status = if (fix == null) "Waiting for your location." else g.status(fix.copy(headingDeg = fix.headingDeg ?: azimuth))
+        return Panel(g.route.destination.name, lastSpoken, status)
+    }
+
+    private fun announce(text: String) {
+        lastSpoken = text
+        speak(text)
+    }
 
     val isActive: Boolean get() = guide?.finished == false
 
@@ -72,12 +89,15 @@ class WalkingNavigator(
         startUpdates()
         NavigationService.start(context, place.name)
         log("nav: started to ${place.name} (${route.steps.size} steps, ${route.distanceM.toInt()} m)")
-        return (if (place.address.isNotBlank()) "${place.name}, ${place.address}. " else "") + guide!!.start(here.copy(headingDeg = azimuth))
+        val first = guide!!.start(here.copy(headingDeg = azimuth))
+        lastSpoken = first.substringBefore(" I'm a guide")
+        return (if (place.address.isNotBlank()) "${place.name}, ${place.address}. " else "") + first
     }
 
     fun stop(): String {
         val g = guide ?: return "No walking directions are running."
         guide = null
+        lastSpoken = null
         stopUpdates()
         NavigationService.stop(context)
         log("nav: stopped")
@@ -133,7 +153,7 @@ class WalkingNavigator(
         val g = guide ?: return
         if (loc.accuracy > 60) return // too rough to guide turns
         val u = g.update(fix)
-        u.say.forEach(speak)
+        u.say.forEach(::announce)
         if (u.arrived) { guide = null; stopUpdates(); NavigationService.stop(context); log("nav: arrived") }
         if (u.reroute && !rerouting) reroute(g, fix)
     }
@@ -144,10 +164,10 @@ class WalkingNavigator(
             val r = client.walkingRoute(from, old.route.destination)
             rerouting = false
             if (guide !== old) return@launch // stopped or replaced meanwhile
-            if (r == null) { speak("I couldn't get a new route. I'll keep trying as you walk."); return@launch }
+            if (r == null) { announce("I couldn't get a new route. I'll keep trying as you walk."); return@launch }
             guide = RouteGuide(r)
             log("nav: rerouted (${r.steps.size} steps)")
-            speak("New route. " + guide!!.status(from))
+            announce("New route. " + guide!!.status(from))
         }
     }
 

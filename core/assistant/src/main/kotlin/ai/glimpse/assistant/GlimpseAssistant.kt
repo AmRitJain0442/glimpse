@@ -61,6 +61,14 @@ interface AssistantPorts : ErrandConversation {
     suspend fun look(kind: PerceptionQueryKind, question: String): String
     suspend fun startLive(question: String?): String
     suspend fun stopLive(): String = "Live View is already off."
+    /**
+     * Walk mode: Live View for [seconds] on a screen that also shows the walking route.
+     * Returns "" when the camera started, otherwise a spoken reason.
+     */
+    suspend fun startWalkMode(seconds: Int): String = "Walk mode isn't available on this device yet."
+    suspend fun walkingNavigationActive(): Boolean = false
+    /** Read mode: the camera stays open for [seconds] and new text in view is read aloud. "" when started. */
+    suspend fun startReadMode(seconds: Int): String = "Read mode isn't available on this device yet."
     /** Returns null when the watcher started, or a spoken reason why it couldn't. */
     suspend fun armWatcher(target: WatchTarget): String?
     suspend fun disarmWatchers()
@@ -90,6 +98,10 @@ interface AssistantPorts : ErrandConversation {
 }
 
 const val LIVE_WINDOW_SECONDS = 30
+/** Walk mode's camera window: a short walk, bounded by the Live View quota left this month. */
+const val WALK_WINDOW_SECONDS = 300
+/** Read mode's camera window, bounded by the Live View quota left this month. */
+const val READ_WINDOW_SECONDS = 120
 
 /** What's on screen when the user spoke. Banking/UPI/OTP screens never leave the device. */
 data class ScreenContext(
@@ -191,6 +203,13 @@ class GlimpseAssistant(
             }
         }
         AssistantRequest.StopLiveView -> ports.stopLive()
+        is AssistantRequest.WalkMode -> walkMode(request.destination, ports)
+        AssistantRequest.ReadMode -> readMode(ports)
+        AssistantRequest.StopReadMode -> if (ports.stopLive().startsWith("Live View off")) "Read mode off." else "Read mode is already off."
+        AssistantRequest.StopWalkMode -> {
+            ports.stopLive()
+            "Walk mode off. " + ports.stopWalkingNavigation()
+        }
         is AssistantRequest.ArmWatcher -> ports.armWatcher(request.target) ?: run {
             deps.journal.record("Started watching for ${request.target.spokenName}.")
             "Watching for ${request.target.spokenName}. I'll stay quiet until I see it. Hold the phone up, camera facing the road."
@@ -370,6 +389,48 @@ class GlimpseAssistant(
         }
         deps.witc.record(TaskEvent(deps.today(), kind, result))
         return outcome.spoken
+    }
+
+    /**
+     * Directions first (when a place was named), then the camera. A route that fails to start
+     * stops here: a camera without the route it was asked for would only confuse.
+     */
+    private suspend fun walkMode(destination: String?, ports: AssistantPorts): String {
+        lastActivity = "start walk mode"
+        val nav = destination?.let { ports.startWalkingNavigation(it) }
+        val walking = ports.walkingNavigationActive()
+        if (destination != null && !walking) return nav.orEmpty()
+        val remaining = deps.entitlements.remaining(Feature.LIVE_SECONDS)
+        val seconds = minOf(WALK_WINDOW_SECONDS, remaining ?: WALK_WINDOW_SECONDS)
+        val camera = when (val q = deps.entitlements.check(Feature.LIVE_SECONDS, maxOf(seconds, LIVE_WINDOW_SECONDS))) {
+            is QuotaDecision.Exhausted -> q.spoken
+            is QuotaDecision.Allowed -> {
+                val started = ports.startWalkMode(seconds)
+                if (started.isNotBlank()) started else {
+                    deps.entitlements.consume(Feature.LIVE_SECONDS, seconds)
+                    val length = if (seconds >= 120) "${seconds / 60} minutes" else "$seconds seconds"
+                    "Walk mode on for $length. The screen shows the camera and your route; I'll name what I see. Keep using your cane." +
+                        if (walking) "" else " Say: navigate to, and a place, for directions."
+                }
+            }
+        }
+        return listOfNotNull(nav, camera).joinToString(" ")
+    }
+
+    private suspend fun readMode(ports: AssistantPorts): String {
+        lastActivity = "start read mode"
+        val remaining = deps.entitlements.remaining(Feature.LIVE_SECONDS)
+        val seconds = minOf(READ_WINDOW_SECONDS, remaining ?: READ_WINDOW_SECONDS)
+        return when (val q = deps.entitlements.check(Feature.LIVE_SECONDS, maxOf(seconds, LIVE_WINDOW_SECONDS))) {
+            is QuotaDecision.Exhausted -> q.spoken
+            is QuotaDecision.Allowed -> {
+                val started = ports.startReadMode(seconds)
+                if (started.isNotBlank()) started else {
+                    deps.entitlements.consume(Feature.LIVE_SECONDS, seconds)
+                    "Read mode on. Point the camera at the text."
+                }
+            }
+        }
     }
 
     private suspend fun compose(text: String, recipient: String?, announcement: String, screen: ScreenContext, ports: AssistantPorts): String {
