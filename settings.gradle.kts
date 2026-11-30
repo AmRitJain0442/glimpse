@@ -22,7 +22,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "Glimpse"
 
-include(":app")
 include(":core:common")
 include(":core:policy")
 include(":core:audit")
@@ -40,6 +39,14 @@ include(":core:metering")
 include(":core:assistant")
 include(":core:devices")
 include(":core:standalone")
-include(":glasses:ml2")
-include(":android:a11y")
-include(":android:vision")
+// The browser demo server (pure JVM): what `docker compose up` runs.
+include(":server")
+
+// Android modules need the Android SDK. The Docker build sets GLIMPSE_JVM_ONLY=1 and builds
+// only the JVM core plus the server.
+if (System.getenv("GLIMPSE_JVM_ONLY") != "1") {
+    include(":app")
+    include(":glasses:ml2")
+    include(":android:a11y")
+    include(":android:vision")
+}

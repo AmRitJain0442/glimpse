@@ -1,0 +1,17 @@
+# Start Glimpse with one command:
+#   docker compose up --build
+# then open http://localhost:3000
+#
+# No keys are needed to start. To turn on Gemini answers, copy .env.example to .env and add
+# your key; without it, open questions show "Gemini key not set".
+services:
+  glimpse:
+    build: .
+    image: glimpse-web:latest
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: "3000"
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+    restart: unless-stopped

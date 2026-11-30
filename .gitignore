@@ -52,3 +52,6 @@ gen-lang-client-*.json
 # Python
 __pycache__/
 *.pyc
+
+# Local secrets for docker compose (see .env.example)
+.env
