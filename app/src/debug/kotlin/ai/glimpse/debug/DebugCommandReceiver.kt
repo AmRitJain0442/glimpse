@@ -18,7 +18,8 @@ import java.io.File
  *   adb shell am broadcast -a ai.glimpse.debug.ASK -n ai.glimpse/.debug.DebugCommandReceiver --ez camera_probe true
  *     -> opens a Live View camera session without Gemini; logs "GlimpseCameraQA" once per frame.
  *        Needs the accessibility service on (background activity start). Don't use `uiautomator dump`
- *        during it: that unbinds the service, whose shutdown correctly stops Live View.
+ *        during it: that unbinds the service, whose shutdown correctly stops Live View. `am broadcast`
+ *        blocks until the session starts or times out, so background it to tap the permission prompt.
  *
  * Only the adb shell can send these (android.permission.DUMP). Not compiled into release builds.
  */

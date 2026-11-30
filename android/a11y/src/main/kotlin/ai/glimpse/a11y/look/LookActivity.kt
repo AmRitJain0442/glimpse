@@ -82,8 +82,9 @@ object LookCoordinator {
             }
             if (!open(context, request)) return null
         }
+        val askingPermission = context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
         return try {
-            withTimeoutOrNull(timeoutMs) { deferred.await() }
+            withTimeoutOrNull(if (askingPermission) maxOf(timeoutMs, 60_000) else timeoutMs) { deferred.await() }
         } finally {
             request.snapshot.compareAndSet(deferred, null)
             if (live == null) finish(request)
@@ -94,8 +95,10 @@ object LookCoordinator {
         val request = CameraRequest(ids.incrementAndGet(), onFrame)
         if (!active.compareAndSet(null, request) || !open(context, request)) return false
         var ready = false
+        // A first-time permission prompt navigated with TalkBack takes far longer than a camera warm-up.
+        val askingPermission = context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
         try {
-            ready = withTimeoutOrNull(20_000) {
+            ready = withTimeoutOrNull(if (askingPermission) 60_000 else 20_000) {
                 kotlinx.coroutines.selects.select {
                     request.ready.onAwait { true }
                     request.closed.onAwait { false }

@@ -127,9 +127,13 @@ class LookPipeline(
             }
         }
         if (question.trim().let { it.equals("look", true) || it.contains("in front", true) }) {
-            lastDetail = null
-            return grounding.narrate(grounding.observe(p.snapshot())).ifEmpty {
-                "I couldn't identify the objects in this view."
+            // Grounded boxes when the fixed vocabulary finds something; otherwise the open-ended
+            // scene description, so an ordinary room never gets "I couldn't identify" back.
+            val grounded = runCatching { grounding.narrate(grounding.observe(p.snapshot())) }
+                .getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else "" }
+            if (grounded.isNotEmpty()) {
+                lastDetail = null
+                return grounded
             }
         }
         val shaped = SceneDescriber(llm, offlineVlm = null, models = models, shaper = AnswerShaper())
