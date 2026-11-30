@@ -1,0 +1,23 @@
+# Only what the image needs: brand/, web/, gradle files, core/ and server/.
+.git
+.gradle
+**/.gradle
+.kotlin
+**/.kotlin
+.idea
+build/
+core/*/build
+server/build
+web/node_modules
+web/dist
+app/
+android/
+glasses/
+docs/
+eval/
+licenses/
+assets/
+services/
+*.hprof
+local.properties
+.env

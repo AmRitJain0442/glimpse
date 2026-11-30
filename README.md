@@ -29,6 +29,22 @@
 
 ---
 
+## Run it in your browser (Docker)
+
+```sh
+docker compose up --build
+```
+
+Then open **http://localhost:3000**. You get Glimpse in a browser: the same assistant engine as the Android app (the `core/` modules), with a voice console. Type or press the microphone, and Glimpse answers in text and out loud. The landing site is at `/about/`.
+
+- **No keys needed to start.** Built-in commands work offline: "sugar 142 fasting", "I gave 500 for 320", "what did I just do?", and the medicine-dose refusal. Anything that needs Gemini shows **"Gemini key not set"**.
+- **Optional Gemini:** `cp .env.example .env` and set `GEMINI_API_KEY`. The app starts without a `.env` file.
+- **Phone-only features:** the camera (Look, Live View, Walk mode, Read mode), screen control, payments and walking directions run in the Android app. The browser says so when you ask for them.
+
+The image builds only the JVM modules and `server/`, with no Android SDK needed (see `Dockerfile`).
+
+---
+
 <h2><picture><source media="(prefers-color-scheme: dark)" srcset="brand/svg/h-why-dark.svg"><img alt="Why Glimpse" src="brand/svg/h-why-light.svg" height="60"></picture></h2>
 
 **Seeing is free now. Doing isn't, and neither is trust.**
