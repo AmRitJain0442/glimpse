@@ -217,7 +217,9 @@ class GlimpseAccessibilityService : AccessibilityService() {
         val hasKey = deps.hasLlmKey()
         val assistant = cachedAssistant?.takeIf { it.first == hasKey }?.second
             ?: assistantFactory.create(llmClient, deps.modelConfig, uiDriver, sosController).also { cachedAssistant = hasKey to it }
-        val look = if (hasKey) LookPipeline(llmClient, deps.modelConfig, userData::prescriptions) else null
+        val look = if (hasKey) {
+            LookPipeline(llmClient, deps.modelConfig, userData::prescriptions, detector = deps.cameraDetector())
+        } else null
         val ports = AndroidAssistantPorts(
             context = applicationContext,
             controller = controller,

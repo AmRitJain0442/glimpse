@@ -140,6 +140,9 @@ class GlimpseApplication : Application(), GlimpseA11yDependenciesProvider {
 
         override val secretCipher: ai.glimpse.audit.AuditCipher = KeystoreAesGcmCipher
 
+        override fun cameraDetector(): ai.glimpse.perception.ObjectDetector? =
+            cloudSettings.cameraResearchDetector()
+
         override fun createLlmClient(): LlmClient = GeminiRestClient(
             apiKeyProvider = { currentSettings.geminiApiKey },
             modelConfig = modelConfig,

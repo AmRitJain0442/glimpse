@@ -5,6 +5,15 @@ import ai.glimpse.intent.SpeechCorrection
 import ai.glimpse.intent.SpeechProfile
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import ai.glimpse.ui.components.GlimpseDialogContainer
+import ai.glimpse.ui.components.GlimpseFieldShape
+import ai.glimpse.ui.components.NoteFrame
+import ai.glimpse.ui.components.glimpseFilledButtonColors
+import ai.glimpse.ui.components.glimpseOutlinedButtonColors
+import ai.glimpse.ui.components.glimpseSwitchColors
+import ai.glimpse.ui.components.glimpseTextFieldColors
+import ai.glimpse.ui.theme.Glimpse
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,6 +42,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -99,6 +109,7 @@ internal fun SpeechProfileSettings(store: SpeechProfileStore) {
         )
         Text("Save names, places or phrases that speech recognition often gets wrong.")
         OutlinedTextField(
+            colors = glimpseTextFieldColors(), shape = GlimpseFieldShape,
             value = terms,
             onValueChange = { terms = it },
             label = { Text("Words and phrases") },
@@ -108,6 +119,7 @@ internal fun SpeechProfileSettings(store: SpeechProfileStore) {
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
+            colors = glimpseTextFieldColors(), shape = GlimpseFieldShape,
             value = corrections,
             onValueChange = { corrections = it },
             label = { Text("Confirmed corrections") },
@@ -121,6 +133,7 @@ internal fun SpeechProfileSettings(store: SpeechProfileStore) {
         ProfileToggle("Share profile context with speech providers", useCloudContext, !busy) { useCloudContext = it }
         Text("When enabled, Wispr Flow can receive your saved terms and Gemini can receive relevant corrections.")
         Button(
+            colors = glimpseFilledButtonColors(),
             enabled = !busy,
             onClick = {
                 val updated = try {
@@ -146,30 +159,40 @@ internal fun SpeechProfileSettings(store: SpeechProfileStore) {
                     }
                 }
             },
-            modifier = Modifier.heightIn(min = 56.dp),
-        ) { Text("Save speech profile") }
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        ) { Text("Save speech profile", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold) }
         OutlinedButton(
             enabled = !busy,
             onClick = { export.launch("glimpse-speech-profile.json") },
-            modifier = Modifier.heightIn(min = 56.dp),
-        ) { Text("Export saved profile") }
+            colors = glimpseOutlinedButtonColors(),
+            border = BorderStroke(1.5.dp, Glimpse.colors.boundary),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        ) { Text("Export saved profile", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold) }
         OutlinedButton(
             enabled = !busy,
             onClick = { showDelete = true },
-            modifier = Modifier.heightIn(min = 56.dp),
-        ) { Text("Delete profile") }
+            colors = glimpseOutlinedButtonColors(),
+            border = BorderStroke(1.5.dp, Glimpse.colors.boundary),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        ) { Text("Delete profile", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold) }
         if (status.isNotEmpty()) {
-            Text(status, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            NoteFrame(isError = status.startsWith("Could not") || status.startsWith("Use up to")) {
+                Text(status, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            }
         }
     }
 
     if (showDelete) {
         AlertDialog(
+            containerColor = GlimpseDialogContainer,
+            titleContentColor = Glimpse.colors.onBackground,
+            textContentColor = Glimpse.colors.onSurfaceVariant,
+            shape = MaterialTheme.shapes.large,
             onDismissRequest = { showDelete = false },
             title = { Text("Delete speech profile?") },
             text = { Text("This removes saved words, corrections, and speech preferences from Glimpse.") },
             confirmButton = {
-                Button(onClick = {
+                Button(colors = glimpseFilledButtonColors(), onClick = {
                     showDelete = false
                     scope.launch {
                         updateStatus("Could not delete the speech profile.") {
@@ -181,7 +204,11 @@ internal fun SpeechProfileSettings(store: SpeechProfileStore) {
                 }) { Text("Delete profile") }
             },
             dismissButton = {
-                OutlinedButton(onClick = { showDelete = false }) { Text("Cancel") }
+                OutlinedButton(
+                    colors = glimpseOutlinedButtonColors(),
+                    border = BorderStroke(1.5.dp, Glimpse.colors.boundary),
+                    onClick = { showDelete = false },
+                ) { Text("Cancel") }
             },
         )
     }
@@ -196,6 +223,6 @@ private fun ProfileToggle(label: String, checked: Boolean, enabled: Boolean, onC
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled, colors = glimpseSwitchColors())
     }
 }

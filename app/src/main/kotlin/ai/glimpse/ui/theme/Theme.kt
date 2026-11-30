@@ -11,14 +11,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 
 /**
- * Glimpse theme: brand colours, Atkinson / dot / mono type, shapes and spacing.
+ * Glimpse theme: brand colours, glass, Atkinson / dot / mono type, shapes and spacing.
  *
  * Switching [darkTheme] cross-fades every colour over the medium motion token; under
  * reduced motion it snaps. [reducedMotion] defaults to the live system setting.
+ * [solidSurfaces] swaps frosted glass for opaque surfaces with no blur.
  */
 @Composable
 fun GlimpseTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    solidSurfaces: Boolean = false,
     reducedMotion: Boolean = rememberReducedMotion(),
     content: @Composable () -> Unit,
 ) {
@@ -26,8 +28,13 @@ fun GlimpseTheme(
     val colors = animateGlimpseColors(target, reducedMotion)
     val scheme = remember(colors) { colors.toColorScheme() }
 
+    val glass = remember(darkTheme, solidSurfaces) {
+        GlassStyle(if (darkTheme) GlassSpec.Dark else GlassSpec.Light, solid = solidSurfaces)
+    }
+
     CompositionLocalProvider(
         LocalGlimpseColors provides colors,
+        LocalGlass provides glass,
         LocalReducedMotion provides reducedMotion,
         LocalDotType provides DefaultDotType,
         LocalMonoType provides DefaultMonoType,
@@ -76,4 +83,6 @@ object Glimpse {
         @Composable @ReadOnlyComposable get() = LocalSpacing.current
     val reducedMotion: Boolean
         @Composable @ReadOnlyComposable get() = LocalReducedMotion.current
+    val glass: GlassStyle
+        @Composable @ReadOnlyComposable get() = LocalGlass.current
 }

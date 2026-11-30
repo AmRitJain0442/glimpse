@@ -7,12 +7,15 @@ import ai.glimpse.llm.LlmPart
 import ai.glimpse.llm.LlmRequest
 import ai.glimpse.llm.ModelConfig
 import ai.glimpse.perception.AnswerShaper
+import ai.glimpse.perception.CameraGrounding
+import ai.glimpse.perception.Detection
 import ai.glimpse.perception.DocumentReader
 import ai.glimpse.perception.ExpiryFinder
 import ai.glimpse.perception.FrameQuality
 import ai.glimpse.perception.MedicineMatcher
 import ai.glimpse.perception.OcrLine
 import ai.glimpse.perception.OcrResult
+import ai.glimpse.perception.ObjectDetector
 import ai.glimpse.perception.PerceptionQueryKind
 import ai.glimpse.perception.PerceptionRouter
 import ai.glimpse.perception.Prescription
@@ -20,7 +23,6 @@ import ai.glimpse.perception.SafetyLanguageGuard
 import ai.glimpse.perception.SceneDescriber
 import ai.glimpse.perception.Snapshot
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.PointF
@@ -57,7 +59,10 @@ class LookPipeline(
     private val today: () -> LocalDate = LocalDate::now,
     private val router: PerceptionRouter = PerceptionRouter(),
     private val json: Json = Json { ignoreUnknownKeys = true },
+    detector: ObjectDetector? = null,
 ) {
+    private val grounding = CameraGrounding(llm, models.flashLite, detector)
+
     @Volatile var lastDetail: String? = null
         private set
 
@@ -69,6 +74,8 @@ class LookPipeline(
                 return "The offline note reader isn't in this build yet, and I won't judge money from the cloud. Say help to ask someone."
             PerceptionQueryKind.ABSENCE ->
                 return "I can't promise something isn't there. Ask what's in front of you and I'll say what I do see."
+            PerceptionQueryKind.PRIVATE_OR_OFFLINE ->
+                return "Cloud camera analysis is paused in private mode."
             else -> Unit
         }
         val prepared = withContext(Dispatchers.Default) { prepare(jpeg, aboutPeople(question)) }
@@ -78,6 +85,7 @@ class LookPipeline(
         return try {
             when (kind) {
                 PerceptionQueryKind.SCENE -> describeScene(prepared, question)
+                PerceptionQueryKind.MENU -> answerMenu(question, jpeg)
                 PerceptionQueryKind.EXPIRY -> withTranscript(prepared) { ocr ->
                     val r = ExpiryFinder().find(ocr.fullText, today())
                     if (r.confidence == ConfidenceLevel.CANT_TELL) r.spoken else "Probably: ${r.spoken}"
@@ -110,11 +118,51 @@ class LookPipeline(
     }
 
     private suspend fun describeScene(p: Prepared, question: String): String {
+        val target = CameraGrounding.target(question)
+        if (target != null) {
+            lastDetail = null
+            val observations = grounding.observe(p.snapshot(), listOf(target))
+            return grounding.narrate(observations).ifEmpty {
+                val named = when {
+                    target.endsWith("s") && !target.endsWith("ss") -> target
+                    target.first() in "aeiou" -> "an $target"
+                    else -> "a $target"
+                }
+                "I couldn't verify $named in this view. Try aiming the camera slightly differently."
+            }
+        }
+        if (question.trim().let { it.equals("look", true) || it.contains("in front", true) }) {
+            // Grounded boxes when the fixed vocabulary finds something; otherwise the open-ended
+            // scene description, so an ordinary room never gets "I couldn't identify" back.
+            val grounded = runCatching { grounding.narrate(grounding.observe(p.snapshot())) }
+                .getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else "" }
+            if (grounded.isNotEmpty()) {
+                lastDetail = null
+                return grounded
+            }
+        }
         val shaped = SceneDescriber(llm, offlineVlm = null, models = models, shaper = AnswerShaper())
             .describe(Snapshot(p.jpeg, p.width, p.height, p.quality), question, online = true)
         lastDetail = shaped.detail
         return shaped.headline
     }
+
+    private suspend fun answerMenu(question: String, jpeg: ByteArray): String {
+        lastDetail = null
+        val lines = MlKitTokenReader().use { it.lines(jpeg) }
+        val selected = grounding.readMenu(lines, question)
+        if (selected.isEmpty()) return "I couldn't verify that on the menu. Hold it closer in good light and try again."
+        lastDetail = selected.joinToString(". ")
+        return "The menu appears to say: ${selected.joinToString(". ")}."
+    }
+
+    suspend fun liveObservations(jpeg: ByteArray): List<Detection> {
+        val prepared = withContext(Dispatchers.Default) { prepare(jpeg, keepFaces = false) } ?: return emptyList()
+        if (prepared.quality.brightness < 0.12f) return emptyList()
+        return grounding.observe(prepared.snapshot())
+    }
+
+    suspend fun narrateLive(detections: List<Detection>): String = grounding.narrate(detections)
 
     private suspend fun withTranscript(p: Prepared, render: (OcrResult) -> String): String {
         val lines = transcribe(p.jpeg)
@@ -141,12 +189,13 @@ class LookPipeline(
         return (obj["lines"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf(String::isNotEmpty) }.orEmpty()
     }
 
-    private class Prepared(val jpeg: ByteArray, val width: Int, val height: Int, val quality: FrameQuality)
+    private class Prepared(val jpeg: ByteArray, val width: Int, val height: Int, val quality: FrameQuality) {
+        fun snapshot() = Snapshot(jpeg, width, height, quality)
+    }
 
     /** Downscale, measure quality, and blur faces unless the question is about people. */
     private fun prepare(jpeg: ByteArray, keepFaces: Boolean): Prepared? {
-        val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
-        val src = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, opts) ?: return null
+        val src = decodeCameraBitmap(jpeg, sampleSize = 2) ?: return null
         val bmp = src.copy(Bitmap.Config.ARGB_8888, true)
         src.recycle()
         val quality = measure(bmp)

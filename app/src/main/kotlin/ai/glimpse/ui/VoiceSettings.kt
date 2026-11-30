@@ -9,6 +9,13 @@ import ai.glimpse.data.VoiceProvider
 import ai.glimpse.llm.GeminiSpeechSynthesizer
 import ai.glimpse.ui.components.PrimaryButton
 import ai.glimpse.ui.components.SecondaryButton
+import ai.glimpse.ui.components.GlimpseFieldShape
+import ai.glimpse.ui.components.NoteFrame
+import ai.glimpse.ui.components.glimpseRadioColors
+import ai.glimpse.ui.components.glimpseSliderColors
+import ai.glimpse.ui.components.glimpseSwitchColors
+import ai.glimpse.ui.components.glimpseTextFieldColors
+import ai.glimpse.ui.theme.AccessibleTouchTargetMin
 import ai.glimpse.ui.theme.Glimpse
 import ai.glimpse.voice.wake.EnrollmentResult
 import ai.glimpse.voice.wake.WakeSensitivity
@@ -19,6 +26,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
@@ -50,16 +58,19 @@ import kotlinx.coroutines.launch
 @Composable
 private fun Status(text: String?) {
     if (text == null) return
-    Text(text, style = MaterialTheme.typography.bodyLarge, color = Glimpse.colors.onBackground, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    NoteFrame(isError = text.contains("isn't") || text.startsWith("I need")) {
+        Text(text, style = MaterialTheme.typography.bodyLarge, color = Glimpse.colors.onBackground, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    }
 }
 
 @Composable
 private fun Choice(label: String, selected: Boolean, onSelect: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),
+        horizontalArrangement = Arrangement.spacedBy(Glimpse.spacing.m),
+        modifier = Modifier.fillMaxWidth().heightIn(min = AccessibleTouchTargetMin).selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),
     ) {
-        RadioButton(selected = selected, onClick = null)
+        RadioButton(selected = selected, onClick = null, colors = glimpseRadioColors())
         Text(label, style = MaterialTheme.typography.bodyLarge, color = Glimpse.colors.onBackground)
     }
 }
@@ -119,8 +130,8 @@ fun VoiceAndGeminiSettings() {
             }
         }
         if (provider == VoiceProvider.ELEVENLABS) {
-            OutlinedTextField(value = elevenKey, onValueChange = { elevenKey = it }, label = { Text(if (store.elevenLabsKey.isBlank()) "ElevenLabs API key" else "ElevenLabs key saved; type to replace") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = elevenVoice, onValueChange = { elevenVoice = it }, label = { Text("ElevenLabs voice ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(colors = glimpseTextFieldColors(), shape = GlimpseFieldShape, value = elevenKey, onValueChange = { elevenKey = it }, label = { Text(if (store.elevenLabsKey.isBlank()) "ElevenLabs API key" else "ElevenLabs key saved; type to replace") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(colors = glimpseTextFieldColors(), shape = GlimpseFieldShape, value = elevenVoice, onValueChange = { elevenVoice = it }, label = { Text("ElevenLabs voice ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             SecondaryButton(text = "Save ElevenLabs settings", accessibilityLabel = "Save ElevenLabs key and voice", onClick = {
                 if (elevenKey.isNotBlank()) store.elevenLabsKey = elevenKey
                 store.elevenLabsVoiceId = elevenVoice
@@ -132,7 +143,7 @@ fun VoiceAndGeminiSettings() {
         Text("Speech speed: ${"%.1f".format(speed)}x", style = MaterialTheme.typography.bodyLarge, color = Glimpse.colors.onBackground)
         Slider(
             value = speed, onValueChange = { speed = it }, onValueChangeFinished = { store.speechSpeed = speed },
-            valueRange = 0.8f..2.2f, steps = 13,
+            valueRange = 0.8f..2.2f, steps = 13, colors = glimpseSliderColors(),
             modifier = Modifier.semantics { contentDescription = "Speech speed"; stateDescription = "${"%.1f".format(speed)} times" },
         )
         SecondaryButton(text = "Play a sample", accessibilityLabel = "Play a sample of the chosen voice", onClick = {
@@ -169,7 +180,7 @@ fun WakeWordSettings() {
             "Say your wake word, then what you need, like Siri. The volume-down button keeps working. Listening happens only on this phone; nothing is recorded until it hears your phrase.",
             style = MaterialTheme.typography.bodyMedium, color = Glimpse.colors.onSurfaceVariant,
         )
-        OutlinedTextField(value = phrase, onValueChange = { phrase = it }, label = { Text("Your wake phrase, any language") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(colors = glimpseTextFieldColors(), shape = GlimpseFieldShape, value = phrase, onValueChange = { phrase = it }, label = { Text("Your wake phrase, any language") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         PrimaryButton(
             text = if (busy) "Listening…" else if (taught) "Teach it again" else "Teach my wake word",
             enabled = !busy,
@@ -212,7 +223,7 @@ fun WakeWordSettings() {
                     .semantics { stateDescription = if (enabled) "On" else "Off" },
             ) {
                 Text("Listen for my wake word", style = MaterialTheme.typography.bodyLarge, color = Glimpse.colors.onBackground, modifier = Modifier.weight(1f))
-                Switch(checked = enabled, onCheckedChange = null)
+                Switch(checked = enabled, onCheckedChange = null, colors = glimpseSwitchColors())
             }
             Text("How easily it wakes", style = MaterialTheme.typography.titleSmall, color = Glimpse.colors.onBackground)
             Choice("Strict: fewer accidental wakes", sensitivity == WakeSensitivity.STRICT) { sensitivity = WakeSensitivity.STRICT; store.sensitivity = sensitivity }

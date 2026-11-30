@@ -230,6 +230,7 @@ class GlimpseServiceController(
     }
 
     fun shutdown() {
+        ai.glimpse.a11y.look.LookCoordinator.stopLive()
         synchronized(stateLock) {
             timeoutJob?.cancel()
             timeoutJob = null
@@ -309,6 +310,18 @@ class GlimpseServiceController(
         assistantJob?.cancel()
         assistantJob = null
         isPinSilence = false
+    }
+
+    fun canNarrateCamera(): Boolean = cameraBusyReason() == null
+
+    /** Why Live View must stay quiet right now, or null when it may speak. */
+    fun cameraBusyReason(): String? = when {
+        isPinSilence -> "PIN silence"
+        speechOutput.isSpeaking -> "speaking"
+        speechOutput.isMicOpen -> "listening"
+        assistantJob?.isActive == true -> "assistant running"
+        activeVoiceCommandJob?.isActive == true -> "voice command running"
+        else -> null
     }
 
     private fun launchAssistant(invocation: AssistantInvocation) {
@@ -572,6 +585,7 @@ class GlimpseServiceController(
             VoiceCommand.Stop -> {
                 // One-gesture take-back: "stop" also halts an errand or compose in progress.
                 cancelAssistant()
+                ai.glimpse.a11y.look.LookCoordinator.stopLive()
                 speechOutput.stop()
                 auditLogger.logVoiceCommand(
                     command = "stop",
@@ -682,6 +696,7 @@ class GlimpseServiceController(
     }
 
     private fun hushEverything() {
+        ai.glimpse.a11y.look.LookCoordinator.stopLive()
         synchronized(stateLock) {
             timeoutJob?.cancel()
             timeoutJob = null

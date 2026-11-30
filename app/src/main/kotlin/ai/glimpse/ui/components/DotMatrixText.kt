@@ -23,7 +23,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.PointMode
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -48,6 +52,8 @@ import kotlin.math.floor
  *   skipped entirely under reduced motion.
  *
  * @param unlitColor colour of the unlit "LED field" dots, or null to omit them.
+ * @param glow a soft LED bloom around the lit dots (decorative), or null for none. It is
+ *   skipped for solid surfaces, and its worst case is in `GlassContrastTest`.
  * @param contentDescription what TalkBack reads; defaults to [text]. Override for
  *   numerals, e.g. "12 audit entries".
  */
@@ -62,7 +68,9 @@ fun DotMatrixText(
     reveal: Boolean = false,
     isHeading: Boolean = true,
     contentDescription: String = text,
+    glow: Color? = null,
 ) {
+    val bloom = if (Glimpse.glass.solid) null else glow
     if (!GlimpseDotFont.canRender(text)) {
         Text(
             text = text,
@@ -96,6 +104,7 @@ fun DotMatrixText(
             dotScale = style.dotScale,
             color = color,
             unlitColor = unlitColor,
+            glow = bloom,
             reveal = reveal && !Glimpse.reducedMotion,
             revealKey = text,
         )
@@ -109,6 +118,7 @@ private fun DotCanvas(
     dotScale: Float,
     color: Color,
     unlitColor: Color?,
+    glow: Color?,
     reveal: Boolean,
     revealKey: String,
 ) {
@@ -139,8 +149,33 @@ private fun DotCanvas(
             val off = if (litColumns >= layout.columns) centres.unlit else centres.unlit + centres.litAfter(litColumns)
             drawPoints(off, PointMode.Points, unlitColor, strokeWidth = diameter, cap = StrokeCap.Round)
         }
-        drawPoints(centres.litBefore(litColumns), PointMode.Points, color, strokeWidth = diameter, cap = StrokeCap.Round)
+        val lit = centres.litBefore(litColumns)
+        if (glow != null) {
+            // Each bloom ring is drawn opaque into its own layer and composited once, so
+            // overlapping dots never stack: coverage is capped at the layer alpha.
+            bloomLayer(GLOW_OUTER_ALPHA, pad = diameter * 1.5f) {
+                drawPoints(lit, PointMode.Points, glow, strokeWidth = diameter * 2.6f, cap = StrokeCap.Round)
+            }
+            bloomLayer(GLOW_INNER_ALPHA, pad = diameter * 1.5f) {
+                drawPoints(lit, PointMode.Points, glow, strokeWidth = diameter * 1.6f, cap = StrokeCap.Round)
+            }
+        }
+        drawPoints(lit, PointMode.Points, color, strokeWidth = diameter, cap = StrokeCap.Round)
     }
+}
+
+/**
+ * LED bloom alphas. Each ring is composited once, so the most bloom any pixel gets is
+ * 1 - (1 - outer)(1 - inner); `GlassContrastTest` checks text against that.
+ */
+const val GLOW_OUTER_ALPHA = 0.10f
+const val GLOW_INNER_ALPHA = 0.14f
+
+private inline fun DrawScope.bloomLayer(alpha: Float, pad: Float, block: DrawScope.() -> Unit) {
+    val bounds = Rect(-pad, -pad, size.width + pad, size.height + pad)
+    drawIntoCanvas { it.saveLayer(bounds, Paint().apply { this.alpha = alpha }) }
+    block()
+    drawIntoCanvas { it.restore() }
 }
 
 /** Dot centres in px, split into lit and unlit, lit ones sorted by column for the reveal. */

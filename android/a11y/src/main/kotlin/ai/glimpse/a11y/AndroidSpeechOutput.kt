@@ -235,6 +235,7 @@ class AndroidSpeechOutput private constructor(
                 runCatching { engine.setLanguage(Locale.forLanguageTag(languageTag)) }
             }
             val status = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+            log?.invoke("tts: queued $utteranceId status=$status")
             if (status == TextToSpeech.ERROR) {
                 onFinished?.invoke(utteranceId)
             }
@@ -292,9 +293,10 @@ class AndroidSpeechOutput private constructor(
             }
             tts.setOnUtteranceProgressListener(
                 object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) = Unit
+                    override fun onStart(utteranceId: String?) { holder.log?.invoke("tts: start $utteranceId") }
 
                     override fun onDone(utteranceId: String?) {
+                        holder.log?.invoke("tts: done $utteranceId")
                         if (utteranceId != null) {
                             coordinator.onUtteranceFinished(utteranceId)
                         }
@@ -308,6 +310,7 @@ class AndroidSpeechOutput private constructor(
                     }
 
                     override fun onError(utteranceId: String?, errorCode: Int) {
+                        holder.log?.invoke("tts: error $utteranceId code=$errorCode")
                         if (utteranceId != null) {
                             coordinator.onUtteranceFinished(utteranceId)
                         }

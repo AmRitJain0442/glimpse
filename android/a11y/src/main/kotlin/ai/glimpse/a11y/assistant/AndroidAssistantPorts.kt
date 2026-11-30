@@ -9,7 +9,9 @@ import ai.glimpse.agent.RouteEnvironment
 import ai.glimpse.agent.skillpack.BuiltInSkillPacks
 import ai.glimpse.assist.GeoFix
 import ai.glimpse.assistant.AssistantPorts
+import ai.glimpse.assistant.LIVE_WINDOW_SECONDS
 import ai.glimpse.perception.PerceptionQueryKind
+import ai.glimpse.perception.CameraGrounding
 import ai.glimpse.perception.WatchTarget
 import ai.glimpse.voice.Earcon
 import ai.glimpse.voice.SpeechOutput
@@ -17,9 +19,12 @@ import ai.glimpse.voice.SpeechPriority
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Android implementation of the assistant's platform port. Everything is spoken through the
@@ -89,8 +94,51 @@ class AndroidAssistantPorts(
         return pipeline.answer(kind, question, capture.jpeg)
     }
 
-    override suspend fun startLive(question: String?): String =
-        "Live view isn't in this build yet. Tap look for a snapshot instead."
+    override suspend fun startLive(question: String?): String {
+        val pipeline = look ?: return "Set up Gemini in Glimpse settings to use Live View."
+        var lastSpoken = emptyList<String>()
+        var failures = 0
+        val started = LookCoordinator.startLive(context) frameLoop@{ frame ->
+            // Analysing is silent, so it may run while Glimpse is still talking; only the spoken
+            // narration waits. Skip analysis while the user is talking to Glimpse.
+            controller.cameraBusyReason()?.takeIf { it != "speaking" }
+                ?.let { return@frameLoop cameraLog("frame skipped: $it") }
+            if (SystemClock.elapsedRealtime() - frame.capturedAt > 2_500) return@frameLoop cameraLog("frame skipped: stale")
+            try {
+                val began = SystemClock.elapsedRealtime()
+                val detections = withTimeoutOrNull(6_000) { pipeline.liveObservations(frame.jpeg) }
+                    ?: error("Camera analysis timed out")
+                failures = 0
+                val visible = CameraGrounding.sightings(detections)
+                cameraLog("detected in ${SystemClock.elapsedRealtime() - began} ms: ${visible.ifEmpty { listOf("nothing") }.joinToString("; ")}")
+                if (visible.toSet() == lastSpoken.toSet() || !controller.canNarrateCamera()) return@frameLoop // order jitters with box size
+                val answer = withTimeoutOrNull(2_000) { pipeline.narrateLive(detections) }.orEmpty()
+                if (controller.canNarrateCamera() && SystemClock.elapsedRealtime() - frame.capturedAt <= 8_000) {
+                    if (answer.isNotBlank()) {
+                        say(answer)
+                        lastSpoken = visible
+                    } else if (visible.isEmpty()) {
+                        lastSpoken = emptyList()
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                cameraLog("analysis failed: ${e::class.simpleName}: ${e.message?.take(160)}")
+                if (++failures == 2 && controller.canNarrateCamera()) say("Camera analysis is temporarily unavailable.")
+            }
+        }
+        if (!started) return "I couldn't start Live View. Check the camera permission or stop the current session first."
+        // Short: Live View stays quiet while Glimpse talks, so a long intro eats the window.
+        say("Live View on, $LIVE_WINDOW_SECONDS seconds. Keep using your cane or guide.")
+        return ""
+    }
+
+    /** Labels, timings and error types only; never image or speech content. */
+    private fun cameraLog(message: String) { android.util.Log.i("GlimpseCamera", message) }
+
+    override suspend fun stopLive(): String =
+        if (LookCoordinator.stopLive()) "Live View off." else "Live View is already off."
 
     override suspend fun armWatcher(target: WatchTarget): String? =
         glasses?.armWatcher(target) ?: if (glasses == null) "Watching for ${target.spokenName} needs AI glasses connected, so the camera faces the road." else null

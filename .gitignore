@@ -48,3 +48,7 @@ docs/tools/assets/prd.html
 gen-lang-client-*.json
 *service-account*.json
 *-sa.json
+
+# Python
+__pycache__/
+*.pyc

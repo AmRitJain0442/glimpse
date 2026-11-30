@@ -180,6 +180,9 @@ class GlimpseAssistantTest {
         assertEquals(AssistantRequest.PairGlasses, g.parse("pair my glasses"))
         assertEquals(PerceptionQueryKind.SCENE, (g.parse("look") as AssistantRequest.Look).kind)
         assertEquals(AssistantRequest.LiveView(null), g.parse("live view"))
+        assertEquals(AssistantRequest.StopLiveView, g.parse("stop live view"))
+        assertEquals(PerceptionQueryKind.SCENE, (g.parse("Is there a wallet in front of me?") as AssistantRequest.Look).kind)
+        assertEquals(PerceptionQueryKind.MENU, (g.parse("What are the prices for dosa and idli on the menu?") as AssistantRequest.Look).kind)
     }
 
     @Test
@@ -292,6 +295,14 @@ class GlimpseAssistantTest {
     fun `never types on sensitive screens`() = runTest {
         val upi = ScreenContext("com.phonepe.app", null, true, FocusedField("PhonePe", true, "Note"))
         assertEquals("I don't type on payment or password screens.", assistant().handle("write hello", null, upi, Ports()))
+    }
+
+    @Test
+    fun `a sensitive screen does not block the camera, which never reads the screen`() = runTest {
+        val settingsWithKeyField = ScreenContext("ai.glimpse", null, true, null)
+        val ports = Ports()
+        assertEquals("Curd, expired 2 days ago.", assistant().handle("is there a wallet in front of me", null, settingsWithKeyField, ports))
+        assertEquals(PerceptionQueryKind.SCENE, ports.looked)
     }
 }
 
