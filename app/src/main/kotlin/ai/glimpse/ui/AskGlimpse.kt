@@ -3,6 +3,9 @@ package ai.glimpse.ui
 import ai.glimpse.a11y.wake.GlimpseControllerHolder
 import ai.glimpse.ui.components.PrimaryButton
 import ai.glimpse.ui.components.SecondaryButton
+import ai.glimpse.ui.components.GlimpseFieldShape
+import ai.glimpse.ui.components.NoteFrame
+import ai.glimpse.ui.components.glimpseTextFieldColors
 import ai.glimpse.ui.theme.Glimpse
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -61,6 +64,7 @@ fun AskGlimpseCard() {
             style = MaterialTheme.typography.bodyMedium, color = Glimpse.colors.onSurfaceVariant,
         )
         OutlinedTextField(
+            colors = glimpseTextFieldColors(), shape = GlimpseFieldShape,
             value = text,
             onValueChange = { text = it },
             label = { Text("Your request") },
@@ -85,8 +89,10 @@ fun AskGlimpseCard() {
             },
         )
         status?.let {
-            Text(it, style = MaterialTheme.typography.bodyMedium, color = Glimpse.colors.onBackground,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            NoteFrame(isError = !it.startsWith("Asked")) {
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = Glimpse.colors.onBackground,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            }
         }
     }
 }

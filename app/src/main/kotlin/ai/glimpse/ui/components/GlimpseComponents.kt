@@ -11,6 +11,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,6 +46,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
@@ -54,6 +65,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
@@ -78,7 +90,8 @@ fun GlimpsePage(
 
 /**
  * Page title drawn in dot type (exposed to TalkBack as a heading). With [showBrand] the
- * eye mark and the Glimpse wordmark sit above it, the one place the name appears.
+ * eye mark, set in a glass lens with its glint lit, and the Glimpse wordmark sit above
+ * it, the one place the name appears.
  */
 @Composable
 fun ScreenHeader(
@@ -90,56 +103,118 @@ fun ScreenHeader(
     val spacing = Glimpse.spacing
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(spacing.s)) {
         if (showBrand) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.m)) {
-                DotMatrixMark(width = 64.dp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.l)) {
+                BrandLens()
                 DotMatrixText(
                     text = "Glimpse",
                     style = Glimpse.dotType.title,
                     isHeading = false,
                 )
             }
-            Spacer(Modifier.height(spacing.xs))
+            Spacer(Modifier.height(spacing.s))
         }
         DotMatrixText(
             text = title,
             style = Glimpse.dotType.display,
             unlitColor = null,
             reveal = true,
+            glow = if (Glimpse.colors.isDark) Glimpse.colors.primary else null,
         )
         if (subtitle != null) {
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyLarge,
-                color = Glimpse.colors.onSurfaceVariant,
+                color = Glimpse.glass.onBackdropVariant,
             )
         }
     }
 }
 
-/** Small dot-type section heading. */
+/**
+ * The eye mark in a round glass lens with a soft light behind it. Decorative: the mark
+ * has no content description, exactly as before.
+ */
 @Composable
-fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    DotMatrixText(
-        text = text,
-        style = Glimpse.dotType.label,
-        color = Glimpse.colors.onSurfaceVariant,
-        modifier = modifier.padding(top = Glimpse.spacing.s),
-    )
+private fun BrandLens(size: Dp = 84.dp) {
+    val colors = Glimpse.colors
+    val solid = Glimpse.glass.solid
+    val haloAlpha = if (solid) 0f else if (colors.isDark) 0.6f else 0.55f
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(size)
+            .drawBehind {
+                // Radius stops at 0.68 x the lens width (about 15 dp past its edge), short of the
+                // wordmark and the title, so the halo never sits behind text.
+                if (haloAlpha > 0f) drawHalo(colors.primary, center, this.size.minDimension * 0.68f, haloAlpha)
+            },
+    ) {
+        GlassSurface(
+            shape = CircleShape,
+            elevation = 16.dp,
+            // A thinner frost than a card, so the light behind glows through the lens.
+            tint = if (solid) null else Glimpse.glass.tint.copy(alpha = 0.5f),
+            modifier = Modifier.size(size),
+        ) {
+            if (!solid) {
+                // Light caught inside the lens, strongest toward the top-left. Decorative.
+                Canvas(Modifier.matchParentSize()) {
+                    drawHalo(
+                        colors.primary,
+                        Offset(this.size.width * 0.38f, this.size.height * 0.34f),
+                        this.size.minDimension * 0.75f,
+                        if (colors.isDark) 0.28f else 0.22f,
+                    )
+                }
+            }
+            DotMatrixMark(width = size * 0.66f, unlitColor = null, modifier = Modifier.align(Alignment.Center))
+        }
+        if (!solid) {
+            // A lit lens rim: primary light catching the top edge.
+            Canvas(Modifier.size(size)) {
+                val stroke = 1.5.dp.toPx()
+                drawCircle(
+                    brush = Brush.verticalGradient(listOf(colors.primary.copy(alpha = 0.9f), colors.primary.copy(alpha = 0.05f))),
+                    radius = this.size.minDimension / 2f - stroke / 2f,
+                    style = Stroke(stroke),
+                )
+            }
+        }
+    }
 }
 
-/** Flat card on the surface colour with a decorative hairline. */
+/** Small dot-type section heading, led by one lit LED. */
+@Composable
+fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+    val colors = Glimpse.colors
+    Row(
+        modifier = modifier.padding(top = Glimpse.spacing.s),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Glimpse.spacing.s),
+    ) {
+        // Decorative: a Canvas adds no semantics.
+        Canvas(Modifier.size(8.dp)) {
+            drawHalo(colors.primary, center, this.size.minDimension, 0.5f)
+            drawCircle(colors.primary, radius = this.size.minDimension * 0.28f)
+        }
+        DotMatrixText(
+            text = text,
+            style = Glimpse.dotType.label,
+            color = Glimpse.glass.onBackdropVariant,
+        )
+    }
+}
+
+/** Frosted glass card: the backdrop, blurred, under a tint that carries the contrast. */
 @Composable
 fun GlimpseCard(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(Glimpse.spacing.l + Glimpse.spacing.xs),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Surface(
+    GlassSurface(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
-        color = Glimpse.colors.surface,
-        contentColor = Glimpse.colors.onBackground,
-        border = BorderStroke(1.dp, Glimpse.colors.outline),
     ) {
         Column(
             modifier = Modifier.padding(contentPadding),
@@ -166,9 +241,9 @@ fun StepCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Glimpse.spacing.m),
         ) {
-            Surface(
+            GlassSurface(
                 shape = MaterialTheme.shapes.medium,
-                color = Glimpse.colors.surfaceVariant,
+                level = GlassLevel.Inset,
                 modifier = Modifier.sizeIn(minWidth = 56.dp, minHeight = 56.dp),
             ) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(Glimpse.spacing.m)) {
@@ -178,6 +253,7 @@ fun StepCard(
                         color = Glimpse.colors.primary,
                         isHeading = false,
                         contentDescription = "Step $number",
+                        glow = if (Glimpse.colors.isDark) Glimpse.colors.primary else null,
                     )
                 }
             }
@@ -208,8 +284,9 @@ fun StatusChip(
     offIsError: Boolean = false,
 ) {
     val colors = Glimpse.colors
+    val glass = Glimpse.glass
     val container by animateColorAsState(
-        if (isOn) colors.primary else colors.surface,
+        if (isOn) colors.primary else glass.insetTint,
         glimpseTween(GlimpseMotion.ShortMs),
         label = "chipContainer",
     )
@@ -221,9 +298,21 @@ fun StatusChip(
     )
     val text = if (isOn) onText else offText
     val reduced = Glimpse.reducedMotion
+    val glow = isOn && !glass.solid
     Surface(
         modifier = modifier
             .heightIn(min = 40.dp)
+            .drawBehind {
+                // A lit chip glows like an LED. Decorative; skipped for solid surfaces.
+                if (glow) {
+                    drawRoundRect(
+                        color = colors.primary.copy(alpha = if (colors.isDark) 0.28f else 0.20f),
+                        topLeft = Offset(-3.dp.toPx(), -3.dp.toPx()),
+                        size = Size(size.width + 6.dp.toPx(), size.height + 6.dp.toPx()),
+                        cornerRadius = CornerRadius(size.height),
+                    )
+                }
+            }
             .clearAndSetSemantics {
                 contentDescription = if (label != null) "$label: $text" else text
                 liveRegion = LiveRegionMode.Polite
@@ -260,7 +349,10 @@ fun StatusChip(
     }
 }
 
-/** Full-width filled pill button; the screen's primary action. */
+/**
+ * Full-width filled pill button; the screen's primary action. Lit from above: a vertical
+ * sheen across the brand primary and a soft coloured glow beneath it.
+ */
 @Composable
 fun PrimaryButton(
     text: String,
@@ -270,21 +362,59 @@ fun PrimaryButton(
     icon: ImageVector? = null,
     accessibilityLabel: String? = null,
 ) {
+    val colors = Glimpse.colors
+    val solid = Glimpse.glass.solid
+    val fill = if (enabled) Modifier.primaryFill(colors.primary, colors.isDark, solid) else Modifier
     Button(
         onClick = onClick,
         enabled = enabled,
         shape = CircleShape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (enabled) Color.Transparent else colors.primary,
+            contentColor = colors.onPrimary,
+        ),
         contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = AccessibleTouchTargetMin)
+            .then(fill)
             .semantics { if (accessibilityLabel != null) contentDescription = accessibilityLabel },
     ) {
         ButtonContent(text, icon)
     }
 }
 
-/** Full-width outlined pill button with an AA-contrast boundary. */
+/**
+ * The primary fill: brand primary with a lighter top edge ([PrimaryButtonSheen], kept
+ * within AA for the label) and, on glass, a soft glow. Opaque either way.
+ */
+private fun Modifier.primaryFill(primary: Color, isDark: Boolean, solid: Boolean): Modifier {
+    val top = Color(if (isDark) PrimaryButtonSheen.DARK_TOP else PrimaryButtonSheen.LIGHT_TOP)
+    val glow = primary.copy(alpha = if (isDark) 0.55f else 0.45f)
+    val base = if (solid) this else this.shadow(14.dp, CircleShape, clip = false, ambientColor = glow, spotColor = glow)
+    return base
+        .background(Brush.verticalGradient(listOf(top, primary)), CircleShape)
+        .drawWithContent {
+            drawContent()
+            // Inner highlight along the top curve.
+            drawRoundRect(
+                brush = Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = if (isDark) 0.45f else 0.28f), Color.Transparent),
+                    endY = size.height * 0.5f,
+                ),
+                cornerRadius = CornerRadius(size.height / 2),
+                style = Stroke(1.dp.toPx()),
+            )
+        }
+}
+
+/** Top stops of the primary button gradient (checked in `GlassContrastTest`). */
+object PrimaryButtonSheen {
+    const val LIGHT_TOP: Long = 0xFF15784F
+    const val DARK_TOP: Long = 0xFF86F0B5
+}
+
+/** Full-width glass pill button with an AA-contrast boundary. */
 @Composable
 fun SecondaryButton(
     text: String,
@@ -299,7 +429,10 @@ fun SecondaryButton(
         enabled = enabled,
         shape = CircleShape,
         border = BorderStroke(1.5.dp, if (enabled) Glimpse.colors.boundary else Glimpse.colors.outline),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = Glimpse.colors.onBackground),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = Glimpse.glass.insetTint,
+            contentColor = Glimpse.colors.onBackground,
+        ),
         contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
         modifier = modifier
             .fillMaxWidth()

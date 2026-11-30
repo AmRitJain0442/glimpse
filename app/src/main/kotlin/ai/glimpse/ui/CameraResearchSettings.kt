@@ -3,6 +3,9 @@ package ai.glimpse.ui
 import ai.glimpse.GlimpseApplication
 import ai.glimpse.ui.components.PrimaryButton
 import ai.glimpse.ui.components.SecondaryButton
+import ai.glimpse.ui.components.GlimpseFieldShape
+import ai.glimpse.ui.components.NoteFrame
+import ai.glimpse.ui.components.glimpseTextFieldColors
 import ai.glimpse.ui.theme.Glimpse
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -37,6 +40,7 @@ internal fun CameraResearchSettings() {
             modifier = Modifier.semantics { heading() })
         Text("For licensed research. A connected server receives camera snapshots. Gemini receives its object tags.")
         OutlinedTextField(
+            colors = glimpseTextFieldColors(), shape = GlimpseFieldShape,
             value = endpoint,
             onValueChange = { endpoint = it },
             label = { Text("HTTPS detection endpoint") },
@@ -45,6 +49,7 @@ internal fun CameraResearchSettings() {
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
+            colors = glimpseTextFieldColors(), shape = GlimpseFieldShape,
             value = token,
             onValueChange = { token = it },
             label = { Text("Research server token") },
@@ -65,6 +70,10 @@ internal fun CameraResearchSettings() {
             token = ""
             status = "Gemini detection selected."
         })
-        if (status.isNotEmpty()) Text(status, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        if (status.isNotEmpty()) {
+            NoteFrame(isError = status.startsWith("Enter")) {
+                Text(status, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            }
+        }
     }
 }

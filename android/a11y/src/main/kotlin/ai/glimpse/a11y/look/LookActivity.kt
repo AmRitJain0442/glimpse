@@ -5,7 +5,14 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.graphics.ImageFormat
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.RippleDrawable
 import android.graphics.SurfaceTexture
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
@@ -19,9 +26,13 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
+import android.os.Build
+import android.provider.Settings
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.Surface
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -136,6 +147,95 @@ object LookCoordinator {
 }
 
 /**
+ * Live View colours: the app's dark glass palette (brand/tokens.json, dark theme). Kept
+ * here because this module cannot see the app's Compose theme; `GlassContrastTest` in
+ * :app checks every pair.
+ */
+object LookPalette {
+    const val BACKGROUND: Long = 0xFF06110D
+    const val GLOW_GREEN: Long = 0xFF12704A
+    const val GLOW_TEAL: Long = 0xFF0F5C63
+    const val GLOW_ALPHA: Float = 0.6f
+    const val PANEL: Long = 0xFF0C1A15
+    const val PANEL_ALPHA: Float = 0.78f
+    const val ON_BACKGROUND: Long = 0xFFE8F2EC
+    const val PRIMARY: Long = 0xFF5EE39A
+    const val PRIMARY_TOP: Long = 0xFF86F0B5
+    const val ON_PRIMARY: Long = 0xFF04120C
+    const val RIM: Long = 0x42E8F2EC
+}
+
+/** Drawables for the Live View screen: a glow backdrop, a frosted panel, a lit pill. */
+private object LookStyle {
+    fun dp(context: Context, value: Float): Int =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, context.resources.displayMetrics).toInt()
+
+    /**
+     * The app's "Solid surfaces" choice. It lives in the app module's preferences, so the
+     * file and key names are mirrored from ThemePreferenceStore. Never chosen: follow the
+     * system "High contrast text" setting, as the app does.
+     */
+    fun solidSurfaces(context: Context): Boolean = runCatching {
+        when (context.getSharedPreferences("glimpse_ui_prefs", Context.MODE_PRIVATE).getString("surfaces", null)) {
+            "solid" -> true
+            "glass" -> false
+            else -> highContrastText(context)
+        }
+    }.getOrDefault(false)
+
+    private fun highContrastText(context: Context): Boolean = runCatching {
+        if (Build.VERSION.SDK_INT >= 36) {
+            context.getSystemService(AccessibilityManager::class.java)?.isHighContrastTextEnabled == true
+        } else {
+            Settings.Secure.getInt(context.contentResolver, "high_text_contrast_enabled", 0) == 1
+        }
+    }.getOrDefault(false)
+
+    /** Atkinson Hyperlegible Next from the app's resources when present, else the system sans. */
+    fun typeface(context: Context, style: Int): Typeface {
+        val id = context.resources.getIdentifier("atkinson_hyperlegible_next", "font", context.packageName)
+        val base = if (id != 0) runCatching { context.resources.getFont(id) }.getOrNull() else null
+        return Typeface.create(base ?: Typeface.create("sans-serif-medium", Typeface.NORMAL), style)
+    }
+
+    fun backdrop(context: Context, solid: Boolean): Drawable {
+        if (solid) return ColorDrawable(LookPalette.BACKGROUND.toInt())
+        val width = context.resources.displayMetrics.widthPixels.toFloat()
+        return LayerDrawable(
+            arrayOf(
+                ColorDrawable(LookPalette.BACKGROUND.toInt()),
+                glow(LookPalette.GLOW_GREEN, 0.15f, 0.15f, width * 1.1f),
+                glow(LookPalette.GLOW_TEAL, 0.95f, 0.85f, width),
+            ),
+        )
+    }
+
+    private fun glow(color: Long, x: Float, y: Float, radius: Float) = GradientDrawable().apply {
+        gradientType = GradientDrawable.RADIAL_GRADIENT
+        colors = intArrayOf(withAlpha(color, LookPalette.GLOW_ALPHA), withAlpha(color, 0f))
+        setGradientCenter(x, y)
+        gradientRadius = radius
+    }
+
+    fun panel(context: Context, solid: Boolean): Drawable = GradientDrawable().apply {
+        setColor(if (solid) LookPalette.PANEL.toInt() else withAlpha(LookPalette.PANEL, LookPalette.PANEL_ALPHA))
+        cornerRadius = dp(context, 28f).toFloat()
+        setStroke(dp(context, 1f), LookPalette.RIM.toInt())
+    }
+
+    fun primaryPill(context: Context): Drawable {
+        val pill = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(LookPalette.PRIMARY_TOP.toInt(), LookPalette.PRIMARY.toInt()),
+        ).apply { cornerRadius = dp(context, 28f).toFloat() }
+        return RippleDrawable(ColorStateList.valueOf(0x33000000), pill, null)
+    }
+
+    private fun withAlpha(color: Long, alpha: Float): Int =
+        ((alpha * 255).toInt() shl 24) or (color.toInt() and 0x00FFFFFF)
+}
+
+/**
  * Foreground Camera2 capture for one-shot Look and bounded Live View sessions.
  */
 class LookActivity : Activity() {
@@ -160,16 +260,42 @@ class LookActivity : Activity() {
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            addView(TextView(context).apply {
-                text = if (live == null) "Looking" else
-                    "Live View\nCamera snapshots are sent for analysis. Hold Volume Down to ask about what you see."
+            val solid = LookStyle.solidSurfaces(context)
+            background = LookStyle.backdrop(context, solid)
+            val gutter = LookStyle.dp(context, 20f)
+            setPadding(gutter, gutter, gutter, gutter)
+            // A frosted panel over the glow. The panel is decorative: it has no text of its own.
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                textSize = if (live == null) 28f else 20f
-            })
-            if (live != null) addView(Button(context).apply {
-                text = "Stop Live View"
-                setOnClickListener { LookCoordinator.finish(capture) }
-            })
+                background = LookStyle.panel(context, solid)
+                val pad = LookStyle.dp(context, 28f)
+                setPadding(pad, pad, pad, pad)
+                elevation = LookStyle.dp(context, 12f).toFloat()
+                addView(TextView(context).apply {
+                    text = if (live == null) "Looking" else
+                        "Live View\nCamera snapshots are sent for analysis. Hold Volume Down to ask about what you see."
+                    gravity = Gravity.CENTER
+                    textSize = if (live == null) 28f else 20f
+                    setTextColor(LookPalette.ON_BACKGROUND.toInt())
+                    typeface = LookStyle.typeface(context, Typeface.NORMAL)
+                    setLineSpacing(0f, 1.25f)
+                }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                if (live != null) addView(Button(context).apply {
+                    text = "Stop Live View"
+                    setOnClickListener { LookCoordinator.finish(capture) }
+                    isAllCaps = false
+                    textSize = 18f
+                    typeface = LookStyle.typeface(context, Typeface.BOLD)
+                    setTextColor(LookPalette.ON_PRIMARY.toInt())
+                    background = LookStyle.primaryPill(context)
+                    stateListAnimator = null
+                    minHeight = LookStyle.dp(context, 56f)
+                    minimumHeight = LookStyle.dp(context, 56f)
+                }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = LookStyle.dp(context, 24f)
+                })
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         })
         scope.launch {
             capture.closed.await()
