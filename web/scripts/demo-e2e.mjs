@@ -41,6 +41,41 @@ try {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, 'no horizontal scroll');
     assert.deepEqual(errors.filter((e) => !/api\/status/.test(e)), [], 'console errors');
   }
+  // Upload, camera and Live View, with Chromium's fake camera (a moving test pattern).
+  const media = await chromium.launch({
+    executablePath: findBrowser(),
+    args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+  });
+  try {
+    const context = await media.newContext({ viewport: { width: 1280, height: 900 } });
+    await context.grantPermissions(['camera'], { origin: new URL(url).origin });
+    const page = await context.newPage();
+    await page.goto(url);
+    const answer = page.locator('[data-demo-answer]');
+    await page.locator('[data-demo-file]').setInputFiles(new URL('../public/demo/room.jpg', import.meta.url).pathname.replace(/^\/([A-Z]:)/, '$1'));
+    await answer.filter({ hasText: 'Your photo ready' }).waitFor({ timeout: 10_000 });
+    await page.getByRole('button', { name: 'Is there a cat?' }).click();
+    await answer.filter({ hasText: /^I may see a cat/ }).waitFor({ timeout: 30_000 });
+    console.log('upload:', await answer.textContent());
+
+    await page.getByRole('button', { name: 'Use my camera' }).click();
+    await answer.filter({ hasText: /^Camera on/ }).waitFor({ timeout: 10_000 });
+    await page.getByRole('button', { name: 'What’s in front of me?' }).click();
+    await answer.filter({ hasNotText: /^(Camera on|Looking)/ }).waitFor({ timeout: 30_000 });
+    const camera = await answer.textContent();
+    assert.doesNotMatch(camera, /went wrong|Couldn’t reach|unavailable/, 'camera answer');
+    console.log('camera:', camera);
+
+    await page.getByRole('button', { name: /Start Live View/ }).click();
+    await answer.filter({ hasNotText: /^Live View on/ }).waitFor({ timeout: 30_000 });
+    assert.equal(await page.locator('[data-demo-meta]').textContent(), 'Live View');
+    console.log('live view:', await answer.textContent());
+    await page.getByRole('button', { name: 'Stop Live View' }).click();
+    await page.getByRole('button', { name: 'Turn camera off' }).click();
+    await answer.filter({ hasText: 'Camera off.' }).waitFor({ timeout: 5_000 });
+  } finally {
+    await media.close();
+  }
   console.log('demo e2e: ok');
 } finally {
   await browser.close();

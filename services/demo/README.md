@@ -23,10 +23,10 @@ One Cloud Run service (`glimpse-demo`, project `gen-lang-client-0663392387`, reg
 The service is public, so it is bounded in these ways:
 - **Gateway allow-list.** Only `gemini-3.5-flash-lite`, `gemini-3.5-flash` and `gemini-2.5-flash-tts` are served, and only through `generateContent` and `streamGenerateContent`.
 - **Request shaping.** `tools` and `cachedContent` are stripped, `maxOutputTokens` is capped at 4096, and requests may be at most 4 MB (photos at most 2 MB).
-- **Per visitor:** the camera demo allows 15 requests a minute and 300 a day; the gateway allows 60 a minute and 2,000 a day. Visitors are keyed by the address Google's front end appends to `X-Forwarded-For`, which a client can't spoof.
-- **Per instance:** a daily cap, and Cloud Run runs at most 3 instances.
+- **Per visitor:** the camera demo allows 30 requests a minute and 600 a day; the gateway allows 120 a minute and 3,000 a day. Visitors are keyed by the address Google's front end appends to `X-Forwarded-For`. On the live service, spoofed headers didn't reset the count, while a second network was served normally at the same moment.
+- **Per instance:** a daily cap, and Cloud Run runs at most 3 instances. These counters are in memory, so they reset whenever an instance restarts. They limit bursts but don't set a hard budget: the gateway is an open Gemini proxy billed to this project, and it shares the project's Vertex quota with its other apps.
 
-Photos and questions are never stored or logged. The logs hold only the request kind, model and timing.
+The demo server never stores or logs photos and questions; the logs hold only the request kind, model and timing. Gemini on Vertex AI processes them under Google Cloud's terms.
 
 **Consider:** adding a budget alert on the billing account for this project.
 

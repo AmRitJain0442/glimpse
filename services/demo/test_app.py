@@ -119,8 +119,9 @@ def test_gateway_streams_tts():
 def test_rate_limit_per_client():
     now = [0.0]
     c = client(lambda r: gemini({"items": []}), clock=lambda: now[0])
-    codes = [look(c, "is there a cup here").status_code for _ in range(16)]
-    assert codes[:15] == [200] * 15 and codes[15] == 429
+    n = demo.LOOK_PER_MINUTE
+    codes = [look(c, "is there a cup here").status_code for _ in range(n + 1)]
+    assert codes[:n] == [200] * n and codes[n] == 429
     other = dict(EDGE_HEADERS, **{"x-glimpse-client-ip": "198.51.100.9"})
     assert look(c, "is there a cup here", headers=other).status_code == 200
     now[0] += 61
@@ -131,7 +132,7 @@ def test_without_an_edge_token_visitors_are_told_apart_by_the_front_end_address(
     now = [0.0]
     c = client(lambda r: gemini({"items": []}), edge="", clock=lambda: now[0])
     spoofed = {"x-forwarded-for": "1.2.3.4, 203.0.113.50"}
-    codes = [look(c, "is there a cup here", headers=spoofed).status_code for _ in range(16)]
+    codes = [look(c, "is there a cup here", headers=spoofed).status_code for _ in range(demo.LOOK_PER_MINUTE + 1)]
     assert codes[-1] == 429
     # Changing the self-reported part doesn't reset the limit: the front end's entry is last.
     assert look(c, "is there a cup here", headers={"x-forwarded-for": "9.9.9.9, 203.0.113.50"}).status_code == 429
