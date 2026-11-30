@@ -43,5 +43,9 @@ class OcrRowsTest {
         assertEquals(listOf("Idli (price unclear)"), OcrRows.reconcilePrices(listOf("Idli 780"), listOf("Idli ३60")))
         // Both readers see the same plain number: it is printed that way, so it is kept.
         assertEquals(listOf("Thali 780"), OcrRows.reconcilePrices(listOf("Thali 780"), listOf("Thali 780")))
+        // A real leading 3 read as Devanagari ३ is agreement, not a rupee sign.
+        assertEquals(listOf("Thali 380"), OcrRows.reconcilePrices(listOf("Thali 380"), listOf("Thali ३80")))
+        // ३ with no Latin reading can't tell ₹80 from 380.
+        assertEquals(listOf("Thali (price unclear)"), OcrRows.reconcilePrices(listOf("Thali"), listOf("Thali ३80")))
     }
 }
