@@ -16,6 +16,28 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+        // Public demo builds: -Pglimpse.demoServer=https://<demo domain>. Empty means no demo gateway.
+        // A URL, never a credential: the gateway holds no key the phone could extract.
+        val demoServer = providers.gradleProperty("glimpse.demoServer").orElse("").get()
+        require(demoServer.isEmpty() || demoServer.startsWith("https://")) { "glimpse.demoServer must be an https URL" }
+        buildConfigField("String", "DEMO_SERVER_URL", "\"$demoServer\"")
+    }
+
+    // Release signing comes only from Gradle properties kept outside the repo
+    // (~/.gradle/gradle.properties or -P flags). Without them, release builds are unsigned.
+    val signingStore = providers.gradleProperty("glimpse.signing.storeFile").orNull
+    if (signingStore != null) {
+        signingConfigs.create("release") {
+            storeFile = file(signingStore)
+            storePassword = providers.gradleProperty("glimpse.signing.storePassword").get()
+            keyAlias = providers.gradleProperty("glimpse.signing.keyAlias").get()
+            keyPassword = providers.gradleProperty("glimpse.signing.keyPassword").get()
+        }
+    }
+    buildTypes {
+        release {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
+        }
     }
 
     compileOptions {
@@ -25,6 +47,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     testOptions {

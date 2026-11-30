@@ -42,6 +42,21 @@ class ApiKeyEndpoint(private val apiKeyProvider: () -> String, private val baseU
     }
 }
 
+/**
+ * The public Glimpse demo gateway (services/demo): Gemini on Vertex AI behind Cloudflare. The phone
+ * holds no credential at all; the server allows only Glimpse's models and methods and rate-limits.
+ * Used only when the user hasn't set up their own key.
+ */
+class DemoServerEndpoint(private val baseUrl: String) : GeminiEndpoint {
+    override val isConfigured: Boolean get() = baseUrl.startsWith("https://")
+
+    override suspend fun target(model: String, method: String): Pair<String, Map<String, String>> {
+        require(model.startsWith("gemini-")) { "Only Gemini models are served by the demo gateway (got $model)" }
+        if (!isConfigured) throw LlmException.InvalidResponseException("No Glimpse demo server in this build")
+        return "${baseUrl.trimEnd('/')}/v1/models/$model:$method" to emptyMap()
+    }
+}
+
 /** The fields Glimpse needs from a Google Cloud service-account JSON key. */
 class ServiceAccount(val projectId: String, val clientEmail: String, val privateKeyPem: String, val tokenUri: String) {
     companion object {

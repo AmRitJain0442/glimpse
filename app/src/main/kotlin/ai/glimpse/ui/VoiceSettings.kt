@@ -109,7 +109,12 @@ fun VoiceAndGeminiSettings() {
             style = MaterialTheme.typography.bodyMedium, color = Glimpse.colors.onSurfaceVariant,
         )
         Text(
-            if (project != null) "Gemini: Vertex AI, project $project." else "Gemini: using the API key below, or import a Vertex AI key file.",
+            when {
+                project != null -> "Gemini: Vertex AI, project $project."
+                ai.glimpse.BuildConfig.DEMO_SERVER_URL.isNotBlank() ->
+                    "Gemini: the Glimpse demo server, no key needed. Add your own API key or Vertex AI key file to use your account instead."
+                else -> "Gemini: using the API key below, or import a Vertex AI key file."
+            },
             style = MaterialTheme.typography.bodyLarge, color = Glimpse.colors.onBackground,
         )
         PrimaryButton(text = "Import Vertex AI key file", accessibilityLabel = "Import a Vertex AI service account key file", onClick = { picker.launch(arrayOf("application/json", "*/*")) })

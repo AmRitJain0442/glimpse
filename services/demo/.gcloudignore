@@ -1,0 +1,8 @@
+.gcloudignore
+__pycache__/
+*.pyc
+test_*.py
+.pytest_cache/
+*.md
+deploy.sh
+cloudflare/

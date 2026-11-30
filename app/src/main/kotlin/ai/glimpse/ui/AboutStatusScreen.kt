@@ -129,7 +129,11 @@ fun AboutStatusScreen(
                         StatusTile("Models") {
                             CountNumeral(models.size, "${models.size} models configured")
                             Text(
-                                text = if (storedSettings.hasGeminiKey) "Gemini key saved" else "Gemini key missing",
+                                text = when {
+                                    storedSettings.hasGeminiKey -> "Gemini key saved"
+                                    ai.glimpse.BuildConfig.DEMO_SERVER_URL.isNotBlank() -> "Glimpse demo server"
+                                    else -> "Gemini key missing"
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = Glimpse.colors.onSurfaceVariant,
                             )

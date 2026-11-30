@@ -12,6 +12,10 @@
 </p>
 
 <p align="center">
+  <b><a href="https://glimpse-demo-939419364980.asia-south1.run.app">Try the live demo</a></b>: ask about a photo or your camera in the browser, or download the Android demo APK (no key needed).
+</p>
+
+<p align="center">
   <img alt="Status: MVP in development" src="https://img.shields.io/badge/status-MVP%20in%20development-12704A?style=flat-square">
   <img alt="Platform: Android 11+" src="https://img.shields.io/badge/android-11%2B-0B3B2D?style=flat-square&logo=android&logoColor=white">
   <img alt="Built with Kotlin and Jetpack Compose" src="https://img.shields.io/badge/kotlin-compose-0B3B2D?style=flat-square&logo=kotlin&logoColor=white">

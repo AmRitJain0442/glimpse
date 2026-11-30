@@ -66,10 +66,16 @@ class GlimpseApplication : Application(), GlimpseA11yDependenciesProvider {
     val geminiEndpoint: ai.glimpse.llm.GeminiEndpoint by lazy {
         val vertex = ai.glimpse.llm.VertexEndpoint({ cloudSettings.serviceAccount() })
         val apiKey = ai.glimpse.llm.ApiKeyEndpoint({ currentSettings.geminiApiKey }, modelConfig.baseUrl)
+        // Demo builds fall back to the public Glimpse gateway, so the APK works with no key inside it.
+        val demo = ai.glimpse.llm.DemoServerEndpoint(BuildConfig.DEMO_SERVER_URL)
         object : ai.glimpse.llm.GeminiEndpoint {
-            override val isConfigured: Boolean get() = vertex.isConfigured || apiKey.isConfigured
-            override suspend fun target(model: String, method: String) =
-                if (vertex.isConfigured) vertex.target(model, method) else apiKey.target(model, method)
+            override val isConfigured: Boolean get() = vertex.isConfigured || apiKey.isConfigured || demo.isConfigured
+            override suspend fun target(model: String, method: String) = when {
+                vertex.isConfigured -> vertex.target(model, method)
+                apiKey.isConfigured -> apiKey.target(model, method)
+                demo.isConfigured -> demo.target(model, method)
+                else -> apiKey.target(model, method)
+            }
         }
     }
 
