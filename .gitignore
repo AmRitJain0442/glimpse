@@ -55,3 +55,9 @@ __pycache__/
 
 # Local secrets for docker compose (see .env.example)
 .env
+# Demo deploy staging (built site and APK are copied in by services/demo/deploy.sh)
+services/demo/site/
+services/demo/downloads/
+# Release signing keystores never go in the repo
+*.jks
+*.keystore

@@ -1,0 +1,215 @@
+/* Live demo, screenshots and download. */
+
+.demo {
+  display: grid;
+  gap: var(--space-5);
+  align-items: start;
+}
+
+@media (width >= 60rem) {
+  .demo {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: var(--space-7);
+  }
+}
+
+/* Video and canvas share one cell: with the camera on, the canvas is a transparent box layer. */
+.demo__stage {
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--color-outline);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-variant);
+}
+
+.demo__stage > * {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: auto;
+  max-height: 75vh;
+  object-fit: contain;
+}
+
+.demo__canvas.demo__overlay {
+  pointer-events: none;
+}
+
+.demo__panel {
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+.demo__sources,
+.demo__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.demo__upload {
+  cursor: pointer;
+}
+
+.demo__upload:focus-within {
+  outline: var(--focus-ring);
+  outline-offset: 3px;
+}
+
+.demo__form {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.demo__label {
+  font-weight: 700;
+}
+
+.demo__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.demo__input {
+  flex: 1 1 14rem;
+  min-width: 0;
+  min-height: 3rem;
+  padding: var(--space-2) var(--space-4);
+  border: 2px solid var(--color-outline);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-on-background);
+  font: inherit;
+}
+
+.demo__input:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.demo__chip {
+  min-height: 2.75rem;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-outline);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-on-background);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.demo__chip:hover {
+  border-color: var(--color-primary);
+}
+
+.demo__chip:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.demo__answer {
+  display: grid;
+  gap: var(--space-2);
+  min-height: 7rem;
+  padding: var(--space-5);
+  border-inline-start: 4px solid var(--color-primary);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.demo__answer-text {
+  font-size: var(--text-lg);
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.demo__meta,
+.demo__note {
+  color: var(--color-on-surface-variant);
+}
+
+.demo__speak {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  min-height: 2.75rem;
+  font-weight: 700;
+}
+
+.demo__speak input {
+  width: 1.5rem;
+  height: 1.5rem;
+  accent-color: var(--color-primary);
+}
+
+.shots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: var(--space-5);
+  padding: 0;
+  list-style: none;
+}
+
+.shot {
+  display: grid;
+  gap: var(--space-3);
+  align-content: start;
+  margin: 0;
+}
+
+@media (width >= 48rem) {
+  .shot--wide {
+    grid-column: span 2;
+  }
+}
+
+.shot img {
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--color-outline);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-variant);
+}
+
+.shot__caption {
+  font-weight: 700;
+}
+
+.shot__caption span {
+  display: block;
+  color: var(--color-on-surface-variant);
+  font-weight: 400;
+}
+
+.download {
+  display: grid;
+  gap: var(--space-6);
+  align-items: start;
+}
+
+@media (width >= 60rem) {
+  .download {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  }
+}
+
+.download__card {
+  align-items: flex-start;
+}
+
+.download__sha {
+  color: var(--color-on-surface-variant);
+  overflow-wrap: anywhere;
+}
+
+.download__sha code {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+}
+
+[data-apk-link][aria-disabled='true'] {
+  opacity: 0.6;
+  pointer-events: none;
+}

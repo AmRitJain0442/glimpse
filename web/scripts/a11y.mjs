@@ -31,7 +31,7 @@ try {
         assert.equal(await page.locator('html').getAttribute('data-theme'), flipped);
         assert.equal(await page.locator('html').getAttribute('data-motion'), 'off');
         if (width === 390) {
-          const menu = page.getByRole('button', { name: 'Menu' });
+          const menu = page.getByRole('button', { name: 'Menu', exact: true });
           await menu.click();
           assert.equal(await menu.getAttribute('aria-expanded'), 'true');
           await page.keyboard.press('Escape');

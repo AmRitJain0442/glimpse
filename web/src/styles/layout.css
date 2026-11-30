@@ -41,7 +41,15 @@
 
 .button--ghost {
   border-color: var(--color-on-background);
+  background: transparent; /* <button> elements would otherwise show the browser's grey */
   color: var(--color-on-background);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.button[aria-pressed='true'] {
+  background: var(--color-surface-variant);
 }
 
 .button--ghost:hover {

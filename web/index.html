@@ -38,11 +38,13 @@
 
         <nav class="site-nav" id="site-nav" aria-label="Sections">
           <ul class="site-nav__list">
+            <li><a href="#try">Try it</a></li>
+            <li><a href="#screens">Screens</a></li>
+            <li><a href="#download">Download</a></li>
             <li><a href="#problem">Problem</a></li>
             <li><a href="#how">How it works</a></li>
             <li><a href="#features">Features</a></li>
             <li><a href="#trust">Trust</a></li>
-            <li><a href="#community">Community</a></li>
             <li><a href="#faq">FAQ</a></li>
           </ul>
         </nav>
@@ -56,7 +58,7 @@
             <g-icon name="pause" class="tool__icon"></g-icon>
             <span class="visually-hidden">Pause animations</span>
           </button>
-          <a class="button button--primary site-header__cta" href="#community">Beta plans</a>
+          <a class="button button--primary site-header__cta" href="#try">Try the demo</a>
           <button type="button" class="tool site-nav__toggle" aria-expanded="false" aria-controls="site-nav" hidden>
             <g-icon name="menu" class="tool__icon"></g-icon>
             <span class="tool__label">Menu</span>
@@ -69,21 +71,131 @@
       <section class="hero" aria-labelledby="hero-title">
         <div class="wrap hero__inner">
           <div class="hero__copy">
-            <p class="eyebrow"><span class="eyebrow__dot" aria-hidden="true"></span>In development · Android with TalkBack · India first</p>
+            <p class="eyebrow"><span class="eyebrow__dot" aria-hidden="true"></span>Live demo · Android with TalkBack · India first</p>
             <p class="hero__wordmark" data-dot>Glimpse</p>
             <h1 class="hero__title" id="hero-title" data-dot="line">Say it.<br>Hear it.<br>Done.</h1>
             <p class="hero__sub">The assistant that sees and does, for people who can’t see the screen.</p>
             <div class="hero__actions">
-              <a class="button button--primary button--large" href="#community">Beta plans</a>
-              <a class="button button--ghost button--large" href="#how">See how it works</a>
+              <a class="button button--primary button--large" href="#try">Try the live demo</a>
+              <a class="button button--ghost button--large" href="#download">Download the Android app</a>
             </div>
             <p class="hero__note">
-              Glimpse is in development. The first release is planned as a closed beta with an NGO partner.
+              Try Glimpse’s camera in your browser, or install the Android demo build. No account or key needed.
             </p>
           </div>
           <div class="hero__visual" aria-hidden="true">
             <g-mark class="hero__mark" off></g-mark>
           </div>
+        </div>
+      </section>
+
+      <section class="section" id="try" aria-labelledby="try-title">
+        <div class="wrap">
+          <header class="section__head">
+            <h2 class="section__title" id="try-title" data-dot>Try it live</h2>
+            <p class="section__lede">
+              The same camera answers as the Android app. Pick a sample, upload a photo, or use your camera, then ask.
+            </p>
+          </header>
+          <div class="demo" data-demo>
+            <div class="demo__stage">
+              <video class="demo__video" data-demo-video playsinline muted hidden aria-hidden="true"></video>
+              <canvas class="demo__canvas" data-demo-canvas role="img" aria-label="No photo yet" width="960" height="720"></canvas>
+            </div>
+            <div class="demo__panel">
+              <div class="demo__sources" role="group" aria-label="Choose a photo">
+                <button type="button" class="button button--ghost" data-demo-sample="./demo/room.jpg" data-demo-name="Sample photo: a living room" data-demo-prompt="What’s in front of me?">Sample: living room</button>
+                <button type="button" class="button button--ghost" data-demo-sample="./demo/menu.jpg" data-demo-name="Sample photo: a restaurant menu" data-demo-prompt="How much is the masala dosa?">Sample: menu</button>
+                <label class="button button--ghost demo__upload">Upload a photo<input type="file" class="visually-hidden" accept="image/jpeg,image/png" data-demo-file /></label>
+                <button type="button" class="button button--ghost" data-demo-camera aria-pressed="false">Use my camera</button>
+                <button type="button" class="button button--ghost" data-demo-live aria-pressed="false" hidden>Start Live View (30 s)</button>
+              </div>
+              <form class="demo__form" data-demo-form>
+                <label class="demo__label" for="demo-question">Your question</label>
+                <div class="demo__row">
+                  <input class="demo__input" id="demo-question" data-demo-question type="text" maxlength="300" autocomplete="off" placeholder="What’s in front of me?" />
+                  <button type="submit" class="button button--primary" data-demo-ask disabled>Ask</button>
+                </div>
+              </form>
+              <div class="demo__chips" role="group" aria-label="Example questions">
+                <button type="button" class="demo__chip" data-demo-q="What’s in front of me?">What’s in front of me?</button>
+                <button type="button" class="demo__chip" data-demo-q="Is there a cat in front of me?">Is there a cat?</button>
+                <button type="button" class="demo__chip" data-demo-q="Is there a wallet in front of me?">Is there a wallet?</button>
+                <button type="button" class="demo__chip" data-demo-q="What’s on the menu?">What’s on the menu?</button>
+                <button type="button" class="demo__chip" data-demo-q="How much are the idli and filter coffee?">Idli and coffee prices</button>
+              </div>
+              <div class="demo__answer" aria-live="polite">
+                <p class="demo__answer-text" data-demo-answer>Pick a sample photo to begin.</p>
+                <p class="demo__meta" data-demo-meta></p>
+              </div>
+              <label class="demo__speak"><input type="checkbox" data-demo-speak /> Read answers aloud</label>
+              <p class="demo__note">
+                Photos go to Gemini on Google Cloud to answer your question and are not stored. Glimpse never says a path
+                is clear or safe: keep using your cane or guide.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="screens" aria-labelledby="screens-title">
+        <div class="wrap">
+          <header class="section__head">
+            <h2 class="section__title" id="screens-title" data-dot>Screens</h2>
+            <p class="section__lede">The Android app in light and dark, and the camera answering on an emulator.</p>
+          </header>
+          <ul class="shots" role="list">
+            <li class="shot shot--wide">
+              <img src="./screens/camera-detections.jpg" width="720" height="960" loading="lazy" alt="A living room seen by the phone camera. Glimpse has outlined a shelf, a television, a cabinet and a cat figurine." />
+              <p class="shot__caption">“What’s in front of me?” <span>“I may see a shelf near the middle; a cabinet on the right; a television on the right.”</span></p>
+            </li>
+            <li class="shot">
+              <img src="./screens/setup-light-phone.jpg" width="620" height="1378" loading="lazy" alt="Glimpse Setup screen in the light theme: frosted cards over a green background, with a button to turn on the Glimpse service." />
+              <p class="shot__caption">Setup, on an Android emulator</p>
+            </li>
+            <li class="shot">
+              <img src="./screens/ask-phone.jpg" width="620" height="1378" loading="lazy" alt="Glimpse Settings on an Android emulator: the Ask Glimpse box with buttons for Ask, Start Live View, Start Read Mode and Start Walk Mode, after asking whether there is a cat in front of me." />
+              <p class="shot__caption">Ask Glimpse, Live View, Read and Walk modes</p>
+            </li>
+            <li class="shot">
+              <img src="./screens/demo-server-phone.jpg" width="620" height="1378" loading="lazy" alt="Glimpse Gemini and voice settings in the demo build: Gemini uses the Glimpse demo server, no key needed." />
+              <p class="shot__caption">The demo build needs no key</p>
+            </li>
+            <li class="shot">
+              <img src="./screens/status-dark.jpg" width="620" height="1332" loading="lazy" alt="Glimpse Status screen in the dark theme with tiles for the service, microphone, speech recogniser and push-to-talk." />
+              <p class="shot__caption">Status, dark theme</p>
+            </li>
+            <li class="shot">
+              <img src="./screens/live-view.jpg" width="616" height="1336" loading="lazy" alt="The Live View screen: a glass panel explaining that camera snapshots are sent for analysis, with a Stop Live View button." />
+              <p class="shot__caption">Live View</p>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="section" id="download" aria-labelledby="download-title">
+        <div class="wrap">
+          <header class="section__head">
+            <h2 class="section__title" id="download-title" data-dot>Download</h2>
+            <p class="section__lede">The Android demo build works out of the box: Gemini runs through the Glimpse demo server, so no key is needed.</p>
+          </header>
+          <div class="download">
+            <div class="card download__card">
+              <h3>Glimpse demo for Android</h3>
+              <p>Android 11 or later. <span data-apk-size></span></p>
+              <a class="button button--primary button--large" href="/download/glimpse-demo.apk" download data-apk-link>Download the APK</a>
+              <p class="download__sha">SHA-256: <code data-apk-sha>shown once the build is published</code></p>
+            </div>
+            <ol class="command-flow download__steps">
+              <li><h3>Install it</h3><p>Open the downloaded file and allow installs from your browser when Android asks.</p></li>
+              <li><h3>Turn on the Glimpse service</h3><p>Open Glimpse, then Setup, then Open Accessibility Settings, and switch Glimpse on.</p></li>
+              <li><h3>Ask</h3><p>Hold Volume Down and say “What’s in front of me?”, or open Settings and tap Start Live View.</p></li>
+            </ol>
+          </div>
+          <p class="section__note">
+            To use your own Google account instead of the shared demo server, add a Gemini API key or a Vertex AI key file
+            in Settings. The demo server has daily limits.
+          </p>
         </div>
       </section>
 
@@ -197,6 +309,7 @@
           </header>
           <div class="faq">
             <details><summary>Does Glimpse replace TalkBack?</summary><p>Glimpse works alongside TalkBack. You can keep using TalkBack to navigate and use Glimpse when you need more context.</p></details>
+            <details><summary>What happens to the photos I try?</summary><p>They are sent to Gemini on Google Cloud to answer your question, then dropped. The demo server keeps no photos, questions or answers.</p></details>
             <details><summary>Can Glimpse place an order today?</summary><p>The current prototype summarizes screens and locates controls. Ordering and payments are planned features.</p></details>
             <details><summary>Which devices are supported?</summary><p>The prototype targets Android 11 and later. Some speech features depend on the Android version and the recognizer installed on your device.</p></details>
           </div>
