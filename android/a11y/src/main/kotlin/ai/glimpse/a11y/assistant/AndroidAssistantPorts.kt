@@ -147,6 +147,7 @@ class AndroidAssistantPorts(
     private suspend fun runLive(seconds: Int, mode: LiveMode): Boolean {
         val pipeline = look ?: return false
         var lastSpoken = emptyList<String>()
+        var lastSentence = ""
         var failures = 0
         return LookCoordinator.startLive(context, seconds, mode) frameLoop@{ frame ->
             // Analysing is silent, so it may run while Glimpse is still talking; only the spoken
@@ -166,7 +167,8 @@ class AndroidAssistantPorts(
                 val answer = withTimeoutOrNull(2_000) { pipeline.narrateLive(detections) }.orEmpty()
                 if (controller.canNarrateCamera() && SystemClock.elapsedRealtime() - frame.capturedAt <= 8_000) {
                     if (answer.isNotBlank()) {
-                        say(answer)
+                        if (answer != lastSentence) say(answer) // the top three may not have changed
+                        lastSentence = answer
                         lastSpoken = visible
                     } else if (visible.isEmpty()) {
                         lastSpoken = emptyList()
@@ -182,7 +184,10 @@ class AndroidAssistantPorts(
     }
 
     /** Labels, timings and error types only; never image or speech content. */
-    private fun cameraLog(message: String) { android.util.Log.i("GlimpseCamera", message) }
+    private fun cameraLog(message: String) {
+        val debuggable = context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+        if (debuggable) android.util.Log.i("GlimpseCamera", message)
+    }
 
     override suspend fun stopLive(): String =
         if (LookCoordinator.stopLive()) "Live View off." else "Live View is already off."

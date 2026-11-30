@@ -23,17 +23,25 @@ object OcrRows {
 
     private val rupeePrice = Regex("""^₹\d{1,5}$""")
     private val priceish = Regex("""^\S?[\dOo]{1,5}$""")
-    /** Glyphs the Devanagari reader produces for a printed ₹ before Latin digits. */
-    private const val RUPEE_LOOKALIKES = "३ইর₹"
+    /**
+     * Glyphs the Devanagari reader produced for a printed rupee sign before Latin digits. Not ३:
+     * that is a real Devanagari 3, so on its own it can't tell ₹80 from 380.
+     */
+    private const val RUPEE_LOOKALIKES = "ইর"
+    private const val DEVANAGARI_DIGITS = "०१२३४५६७८९"
+
+    /** Devanagari digits read as their Latin value, so a Latin 3 and a Devanagari ३ agree. */
+    private fun latinDigit(c: Char): Char = DEVANAGARI_DIGITS.indexOf(c).takeIf { it >= 0 }?.let { '0' + it } ?: c
 
     private fun nameKey(name: String) = name.lowercase().filter { it in 'a'..'z' || it in '0'..'9' }
     private fun digits(token: String) = token.replace('o', '0').replace('O', '0')
 
     /**
-     * Cross-checks the Latin and Devanagari readings of the same rows so a misread ₹ never turns
+     * Cross-checks the Latin and Devanagari readings of the same rows so a misread ₹ doesn't turn
      * ₹80 into "780". Use a real "₹NNN" from either reader; when the readers disagree only on the
-     * first character and agree on the digits after it, that character was the ₹. Otherwise a
-     * number that can't be confirmed is replaced by "price unclear". Prices are never invented.
+     * first character and agree on the digits after it, that character was most likely the rupee
+     * sign. Otherwise a number that can't be confirmed becomes "price unclear". A heuristic tuned on
+     * recorded ML Kit output: it lowers the risk of a misread price, it does not remove it.
      */
     fun reconcilePrices(latin: List<String>, devanagari: List<String>): List<String> {
         fun split(row: String): Pair<String, String?> {
@@ -49,8 +57,10 @@ object OcrRows {
             val resolved = when {
                 other != null && rupeePrice.matches(other) -> other
                 price != null && rupeePrice.matches(price) -> price
-                price != null && price == other && price.all(Char::isDigit) -> price // both readers agree
-                price != null && other != null && price.length >= 3 && price.length == other.length && price[0] != other[0] &&
+                price != null && other != null && digits(price).all(Char::isDigit) &&
+                    digits(price) == digits(other).map(::latinDigit).joinToString("") -> digits(price) // both readers agree
+                price != null && other != null && price.length >= 3 && price.length == other.length &&
+                    price[0] != latinDigit(other[0]) &&
                     digits(price.drop(1)) == digits(other.drop(1)) && digits(price.drop(1)).all(Char::isDigit) -> "₹" + digits(price.drop(1))
                 price == null && other != null && other.length >= 3 && other[0] in RUPEE_LOOKALIKES &&
                     digits(other.drop(1)).all(Char::isDigit) -> "₹" + digits(other.drop(1))

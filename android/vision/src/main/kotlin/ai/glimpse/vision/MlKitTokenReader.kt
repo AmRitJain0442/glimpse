@@ -12,8 +12,8 @@ import kotlin.coroutines.resume
 
 /**
  * On-device OCR (ML Kit, bundled models; no Play services, no cloud). Latin and Devanagari,
- * so Delhi bus boards in either script are read. Lines on the same printed row are joined
- * (menu dish + price). Returns rows, or individual tokens for watchers.
+ * so Delhi bus boards in either script are read. Returns individual tokens for watchers, and
+ * reconciled rows for menus.
  */
 class MlKitTokenReader : AutoCloseable {
     private val latin = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
@@ -22,26 +22,45 @@ class MlKitTokenReader : AutoCloseable {
     suspend fun tokens(jpeg: ByteArray): List<String> =
         lines(jpeg).flatMap { it.split(Regex("\\s+")).filter(String::isNotBlank) }.distinct()
 
-    suspend fun lines(jpeg: ByteArray): List<String> {
-        val bitmap = decodeCameraBitmap(jpeg) ?: return emptyList()
+    /** Every line from both readers, as read (watchers and bus boards rely on this). */
+    suspend fun lines(jpeg: ByteArray): List<String> =
+        read(jpeg)?.let { (latinLines, devanagariLines) ->
+            (latinLines + devanagariLines).map { it.text.trim() }.filter(String::isNotEmpty).distinct()
+        }.orEmpty()
+
+    /**
+     * Menus and price lists: lines on the same printed row joined (dish + price), and the Latin and
+     * Devanagari readings cross-checked so a misread rupee sign is not spoken as a different price.
+     */
+    suspend fun menuRows(jpeg: ByteArray): List<String> {
+        val (latinLines, devanagariLines) = read(jpeg) ?: return emptyList()
+        val rows = OcrRows.reconcilePrices(OcrRows.merge(latinLines), OcrRows.merge(devanagariLines)).distinct()
+        // Opt-in only (adb shell setprop log.tag.GlimpseOcr DEBUG): printed text can be private.
+        if (android.util.Log.isLoggable("GlimpseOcr", android.util.Log.DEBUG)) rows.forEach { android.util.Log.d("GlimpseOcr", it) }
+        return rows
+    }
+
+    private suspend fun read(jpeg: ByteArray): Pair<List<OcrLine>, List<OcrLine>>? {
+        val bitmap = decodeCameraBitmap(jpeg) ?: return null
         val image = InputImage.fromBitmap(bitmap, 0)
         try {
-            val (latinRows, devanagariRows) = listOf(latin, devanagari).map { client ->
+            val (latinLines, devanagariLines) = listOf(latin, devanagari).map { client ->
                 // Keep the bitmap alive until the ML Kit task releases it, even if the caller cancels.
                 suspendCoroutine { cont ->
                     client.process(image).addOnCompleteListener { task ->
-                        val result = if (task.isSuccessful) OcrRows.merge(task.result.textBlocks.flatMap { block ->
-                            block.lines.map { l ->
-                                OcrLine(l.text, l.confidence, l.boundingBox?.let { BoundingBox(it.left.toFloat(), it.top.toFloat(), it.right.toFloat(), it.bottom.toFloat()) })
-                            }
-                        }) else emptyList()
-                        // Opt-in only (adb shell setprop log.tag.GlimpseOcr DEBUG): printed text can be private.
-                        if (android.util.Log.isLoggable("GlimpseOcr", android.util.Log.DEBUG)) result.forEach { android.util.Log.d("GlimpseOcr", it) }
-                        cont.resume(result)
+                        cont.resume(
+                            if (task.isSuccessful) task.result.textBlocks.flatMap { block ->
+                                block.lines.map { l ->
+                                    OcrLine(l.text, l.confidence, l.boundingBox?.let {
+                                        BoundingBox(it.left.toFloat(), it.top.toFloat(), it.right.toFloat(), it.bottom.toFloat())
+                                    })
+                                }
+                            } else emptyList(),
+                        )
                     }
                 }
             }
-            return OcrRows.reconcilePrices(latinRows, devanagariRows).distinct()
+            return latinLines to devanagariLines
         } finally {
             bitmap.recycle()
         }

@@ -131,7 +131,8 @@ class LookPipeline(
                 "I couldn't verify $named in this view. Try aiming the camera slightly differently."
             }
         }
-        if (question.trim().let { it.equals("look", true) || it.contains("in front", true) }) {
+        // "What's in front of me?" lists located objects; a bare "look" keeps the open scene description.
+        if (question.contains("in front", true)) {
             // Grounded boxes when the fixed vocabulary finds something; otherwise the open-ended
             // scene description, so an ordinary room never gets "I couldn't identify" back.
             val grounded = runCatching { grounding.narrate(grounding.observe(p.snapshot())) }
@@ -149,7 +150,7 @@ class LookPipeline(
 
     private suspend fun answerMenu(question: String, jpeg: ByteArray): String {
         lastDetail = null
-        val lines = MlKitTokenReader().use { it.lines(jpeg) }
+        val lines = MlKitTokenReader().use { it.menuRows(jpeg) }
         val selected = grounding.readMenu(lines, question)
         if (selected.isEmpty()) return "I couldn't verify that on the menu. Hold it closer in good light and try again."
         lastDetail = selected.joinToString(". ")
