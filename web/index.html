@@ -130,7 +130,7 @@
               </div>
               <label class="demo__speak"><input type="checkbox" data-demo-speak /> Read answers aloud</label>
               <p class="demo__note">
-                Photos go to Gemini on Google Cloud to answer your question and are not stored. Glimpse never says a path
+                Photos go to Gemini on Google Cloud to answer your question; the Glimpse demo server doesn’t keep them. Glimpse never says a path
                 is clear or safe: keep using your cane or guide.
               </p>
             </div>
@@ -188,7 +188,7 @@
             </div>
             <ol class="command-flow download__steps">
               <li><h3>Install it</h3><p>Open the downloaded file and allow installs from your browser when Android asks.</p></li>
-              <li><h3>Turn on the Glimpse service</h3><p>Open Glimpse, then Setup, then Open Accessibility Settings, and switch Glimpse on.</p></li>
+              <li><h3>Turn on the Glimpse service</h3><p>Open Glimpse, then Setup, then Open Accessibility Settings, and switch Glimpse on. If Android says “Restricted setting”, open Settings, then Apps, then Glimpse, open the ⋮ menu, choose “Allow restricted settings”, and try again.</p></li>
               <li><h3>Ask</h3><p>Hold Volume Down and say “What’s in front of me?”, or open Settings and tap Start Live View.</p></li>
             </ol>
           </div>
@@ -309,7 +309,8 @@
           </header>
           <div class="faq">
             <details><summary>Does Glimpse replace TalkBack?</summary><p>Glimpse works alongside TalkBack. You can keep using TalkBack to navigate and use Glimpse when you need more context.</p></details>
-            <details><summary>What happens to the photos I try?</summary><p>They are sent to Gemini on Google Cloud to answer your question, then dropped. The demo server keeps no photos, questions or answers.</p></details>
+            <details><summary>Android says “Restricted setting” when I turn Glimpse on</summary><p>Android 13 and later protect accessibility switches for apps installed outside the Play Store. Open Settings, then Apps, then Glimpse, open the ⋮ menu, choose “Allow restricted settings”, then switch Glimpse on in Accessibility settings.</p></details>
+            <details><summary>What happens to the photos I try?</summary><p>They are sent to Gemini on Google Cloud to answer your question. The Glimpse demo server doesn’t store or log them.</p></details>
             <details><summary>Can Glimpse place an order today?</summary><p>The current prototype summarizes screens and locates controls. Ordering and payments are planned features.</p></details>
             <details><summary>Which devices are supported?</summary><p>The prototype targets Android 11 and later. Some speech features depend on the Android version and the recognizer installed on your device.</p></details>
           </div>

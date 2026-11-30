@@ -50,6 +50,10 @@ GATEWAY_METHODS = {"generateContent", "streamGenerateContent"}
 MAX_GATEWAY_BODY = 4 * 1024 * 1024
 MAX_IMAGE_BYTES = 2 * 1024 * 1024
 MAX_OUTPUT_TOKENS = 4096
+# One browser Live View is ~10 looks per 30 s and one phone Live View ~25 gateway calls a minute;
+# offices and mobile carriers put many people behind one address.
+LOOK_PER_MINUTE, LOOK_PER_DAY = 30, 600
+GATEWAY_PER_MINUTE, GATEWAY_PER_DAY = 120, 3_000
 
 
 class RateLimiter:
@@ -138,8 +142,8 @@ class Vertex:
 def create_app(vertex: Vertex | None = None, edge_token: str = EDGE_TOKEN, clock=time.monotonic) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.state.vertex = vertex or Vertex()
-    look_limits = RateLimiter(per_minute=15, per_day=300, instance_per_day=6_000, clock=clock)
-    gateway_limits = RateLimiter(per_minute=60, per_day=2_000, instance_per_day=40_000, clock=clock)
+    look_limits = RateLimiter(per_minute=LOOK_PER_MINUTE, per_day=LOOK_PER_DAY, instance_per_day=6_000, clock=clock)
+    gateway_limits = RateLimiter(per_minute=GATEWAY_PER_MINUTE, per_day=GATEWAY_PER_DAY, instance_per_day=40_000, clock=clock)
 
     def client_id(request: Request) -> str:
         if edge_token:  # behind a CDN that proved itself with the edge token
