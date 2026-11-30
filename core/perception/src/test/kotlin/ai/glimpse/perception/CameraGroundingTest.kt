@@ -16,11 +16,12 @@ class CameraGroundingTest {
     fun `bounding boxes limit announcements to requested positive observations`() = runTest {
         val llm = FakeLlmClient().apply {
             enqueueResponse("""{"items":[
-              {"label":"wallet","box":[0.70,0.2,0.95,0.9]},
-              {"label":"wallet","box":[0.71,0.2,0.95,0.9]},
-              {"label":"wallet","box":[0.80,0.1,0.45,0.5]},
-              {"label":"wallet","box":[0.10,0.1,0.35,"bad",0.5]},
-              {"label":"it is safe to cross","box":[0,0,1,1]}
+              {"label":"wallet","box_2d":[200,700,900,950]},
+              {"label":"wallet","box_2d":[200,710,900,950]},
+              {"label":"wallet","box_2d":[100,800,500,450]},
+              {"label":"wallet","box_2d":[100,100,350,"bad",500]},
+              {"label":"wallet","box_2d":[0,0,1200,500]},
+              {"label":"it is safe to cross","box_2d":[0,0,1000,1000]}
             ]}""")
         }
         val grounding = CameraGrounding(llm, "test-flash-lite")
@@ -32,8 +33,18 @@ class CameraGroundingTest {
     }
 
     @Test
+    fun `Gemini box_2d is read as ymin, xmin, ymax, xmax on 0 to 1000`() = runTest {
+        // Recorded from gemini-3.5-flash-lite on the emulator's virtual room: TV on the right, cat on the left.
+        val llm = FakeLlmClient().apply {
+            enqueueResponse("""{"items":[{"label":"television","box_2d":[270,540,560,910]},{"label":"cat","box_2d":[570,200,660,320]}]}""")
+        }
+        val grounding = CameraGrounding(llm, "test-flash-lite")
+        assertEquals("I may see a television on the right; a cat on the left.", grounding.narrate(grounding.observe(snapshot)))
+    }
+
+    @Test
     fun `Gemini receives only research tags when it selects a spoken observation`() = runTest {
-        val llm = FakeLlmClient().apply { enqueueResponse("""{"items":[1,99,-1,1]}""") }
+        val llm = FakeLlmClient().apply { enqueueResponse("""{"items":[0,99,-1,0]}""") }
         val detector = object : ObjectDetector {
             override suspend fun detect(snapshot: Snapshot, vocabulary: List<String>) = listOf(
                 Detection("pole", 0f, BoundingBox(0.4f, 0f, 0.5f, 1f)),

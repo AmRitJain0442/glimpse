@@ -99,13 +99,19 @@ class AndroidAssistantPorts(
         var lastSpoken = emptyList<String>()
         var failures = 0
         val started = LookCoordinator.startLive(context) frameLoop@{ frame ->
-            if (!controller.canNarrateCamera() || SystemClock.elapsedRealtime() - frame.capturedAt > 2_500) return@frameLoop
+            // Analysing is silent, so it may run while Glimpse is still talking; only the spoken
+            // narration waits. Skip analysis while the user is talking to Glimpse.
+            controller.cameraBusyReason()?.takeIf { it != "speaking" }
+                ?.let { return@frameLoop cameraLog("frame skipped: $it") }
+            if (SystemClock.elapsedRealtime() - frame.capturedAt > 2_500) return@frameLoop cameraLog("frame skipped: stale")
             try {
+                val began = SystemClock.elapsedRealtime()
                 val detections = withTimeoutOrNull(6_000) { pipeline.liveObservations(frame.jpeg) }
                     ?: error("Camera analysis timed out")
                 failures = 0
                 val visible = CameraGrounding.sightings(detections)
-                if (visible == lastSpoken || !controller.canNarrateCamera()) return@frameLoop
+                cameraLog("detected in ${SystemClock.elapsedRealtime() - began} ms: ${visible.ifEmpty { listOf("nothing") }.joinToString("; ")}")
+                if (visible.toSet() == lastSpoken.toSet() || !controller.canNarrateCamera()) return@frameLoop // order jitters with box size
                 val answer = withTimeoutOrNull(2_000) { pipeline.narrateLive(detections) }.orEmpty()
                 if (controller.canNarrateCamera() && SystemClock.elapsedRealtime() - frame.capturedAt <= 8_000) {
                     if (answer.isNotBlank()) {
@@ -117,14 +123,19 @@ class AndroidAssistantPorts(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                cameraLog("analysis failed: ${e::class.simpleName}: ${e.message?.take(160)}")
                 if (++failures == 2 && controller.canNarrateCamera()) say("Camera analysis is temporarily unavailable.")
             }
         }
         if (!started) return "I couldn't start Live View. Check the camera permission or stop the current session first."
-        say("Live View on for $LIVE_WINDOW_SECONDS seconds. Hold Volume Down to ask, or say stop live view. Use these descriptions alongside your usual mobility aids.")
+        // Short: Live View stays quiet while Glimpse talks, so a long intro eats the window.
+        say("Live View on, $LIVE_WINDOW_SECONDS seconds. Keep using your cane or guide.")
         return ""
     }
+
+    /** Labels, timings and error types only; never image or speech content. */
+    private fun cameraLog(message: String) { android.util.Log.i("GlimpseCamera", message) }
 
     override suspend fun stopLive(): String =
         if (LookCoordinator.stopLive()) "Live View off." else "Live View is already off."

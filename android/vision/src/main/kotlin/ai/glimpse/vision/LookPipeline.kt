@@ -123,7 +123,12 @@ class LookPipeline(
             lastDetail = null
             val observations = grounding.observe(p.snapshot(), listOf(target))
             return grounding.narrate(observations).ifEmpty {
-                "I couldn't verify $target in this view. Try aiming the camera slightly differently."
+                val named = when {
+                    target.endsWith("s") && !target.endsWith("ss") -> target
+                    target.first() in "aeiou" -> "an $target"
+                    else -> "a $target"
+                }
+                "I couldn't verify $named in this view. Try aiming the camera slightly differently."
             }
         }
         if (question.trim().let { it.equals("look", true) || it.contains("in front", true) }) {

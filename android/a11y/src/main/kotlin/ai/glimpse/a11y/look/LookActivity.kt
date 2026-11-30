@@ -66,7 +66,14 @@ object LookCoordinator {
     private val active = AtomicReference<CameraRequest?>()
     private val ids = AtomicLong()
 
+    /**
+     * Debug-build test hook only (set by the debug command receiver): one-shot Look answers from
+     * this JPEG instead of opening the camera, so a menu or label can be tested on an emulator.
+     */
+    @Volatile var debugFrame: ByteArray? = null
+
     suspend fun capture(context: Context, timeoutMs: Long = 20_000): LookCapture? {
+        debugFrame?.let { return LookCapture(it) }
         val live = active.get()?.takeIf { it.live != null }
         val request = live ?: CameraRequest(ids.incrementAndGet())
         val deferred = CompletableDeferred<LookCapture?>()

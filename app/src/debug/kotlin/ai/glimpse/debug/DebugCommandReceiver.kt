@@ -15,6 +15,8 @@ import java.io.File
  *     -> exactly what the "Ask Glimpse" box does with text dictated by the Wispr Flow app.
  *   adb shell am broadcast -a ai.glimpse.debug.AUDIO -n ai.glimpse/.debug.DebugCommandReceiver --es file cmd01.wav
  *     -> a 16 kHz mono WAV in the app's files/test_audio/, handled as if spoken with push-to-talk.
+ *   adb shell am broadcast -a ai.glimpse.debug.ASK -n ai.glimpse/.debug.DebugCommandReceiver --es look_frame menu.jpg --es text "What's on the menu?"
+ *     -> one-shot Look reads files/test_images/menu.jpg instead of the camera (until look_frame "" clears it).
  *   adb shell am broadcast -a ai.glimpse.debug.ASK -n ai.glimpse/.debug.DebugCommandReceiver --ez camera_probe true
  *     -> opens a Live View camera session without Gemini; logs "GlimpseCameraQA" once per frame.
  *        Needs the accessibility service on (background activity start). Don't use `uiautomator dump`
@@ -31,6 +33,7 @@ class DebugCommandReceiver : BroadcastReceiver() {
                 try {
                     val started = ai.glimpse.a11y.look.LookCoordinator.startLive(context) { frame ->
                         Log.i("GlimpseCameraQA", "live frame bytes=${frame.jpeg.size}")
+                        File(context.cacheDir, "probe-frame.jpg").writeBytes(frame.jpeg) // run-as ai.glimpse cat cache/probe-frame.jpg
                     }
                     Log.i("GlimpseCameraQA", "started=$started")
                 } finally {
@@ -38,6 +41,14 @@ class DebugCommandReceiver : BroadcastReceiver() {
                 }
             }
             return
+        }
+        if (intent.hasExtra("look_frame")) {
+            // --es look_frame menu.jpg : one-shot Look answers from files/test_images/menu.jpg; --es look_frame "" clears.
+            val name = intent.getStringExtra("look_frame").orEmpty()
+            ai.glimpse.a11y.look.LookCoordinator.debugFrame =
+                name.takeIf { it.isNotBlank() }?.let { File(File(context.filesDir, "test_images"), File(it).name).takeIf(File::isFile)?.readBytes() }
+            Log.i("Glimpse", "debug: look frame ${if (ai.glimpse.a11y.look.LookCoordinator.debugFrame == null) "cleared" else name}")
+            if (!intent.hasExtra("text")) return
         }
         val controller = GlimpseControllerHolder.controller
         if (controller == null) { Log.i("Glimpse", "debug: service not connected"); return }

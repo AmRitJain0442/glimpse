@@ -312,9 +312,17 @@ class GlimpseServiceController(
         isPinSilence = false
     }
 
-    fun canNarrateCamera(): Boolean = !isPinSilence &&
-        !speechOutput.isSpeaking && !speechOutput.isMicOpen &&
-        assistantJob?.isActive != true && activeVoiceCommandJob?.isActive != true
+    fun canNarrateCamera(): Boolean = cameraBusyReason() == null
+
+    /** Why Live View must stay quiet right now, or null when it may speak. */
+    fun cameraBusyReason(): String? = when {
+        isPinSilence -> "PIN silence"
+        speechOutput.isSpeaking -> "speaking"
+        speechOutput.isMicOpen -> "listening"
+        assistantJob?.isActive == true -> "assistant running"
+        activeVoiceCommandJob?.isActive == true -> "voice command running"
+        else -> null
+    }
 
     private fun launchAssistant(invocation: AssistantInvocation) {
         log("assistant: invoked (sensitiveScreen=${invocation.isSensitiveScreen})")

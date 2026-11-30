@@ -92,7 +92,7 @@ def create_app(detector, token):
         try:
             payload = json.loads(body)
             categories = payload["categories"]
-            if not isinstance(categories, list) or not 1 <= len(categories) <= 16:
+            if not isinstance(categories, list) or not 1 <= len(categories) <= 32:
                 raise ValueError
             for item in categories:
                 if not isinstance(item, str) or not 1 <= len(item) <= 60:
@@ -101,7 +101,7 @@ def create_app(detector, token):
                     raise ValueError
             jpeg = base64.b64decode(payload["image"], validate=True)
         except (TypeError, KeyError, ValueError, binascii.Error) as error:
-            raise HTTPException(400, "Expected a JPEG and one to sixteen object categories") from error
+            raise HTTPException(400, "Expected a JPEG and one to thirty-two object categories") from error
 
         if gpu.locked():
             raise HTTPException(429, "Detector is busy")

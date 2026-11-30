@@ -26,14 +26,16 @@ class CameraGrounding(
         if (detector != null) return detector.detect(snapshot, vocabulary).usable(vocabulary)
 
         val rows = request(
-            instruction = "Locate visible objects from the supplied categories. Return one box per instance, " +
-                "with exact category labels and normalized [left, top, right, bottom] coordinates from 0 to 1. " +
+            // Gemini's trained box format. Asked for [left, top, right, bottom] in 0..1 it still
+            // answered on 0..1000 and mixed the axis order, so every box was silently dropped.
+            instruction = "Detect visible objects from the supplied categories. Return one entry per instance with " +
+                "the exact category label and box_2d as [ymin, xmin, ymax, xmax] normalized to 0-1000. " +
                 "Do not infer objects from context. Return an empty array when uncertain.",
             data = vocabulary.joinToString(", "),
             schema = BOX_SCHEMA,
             image = snapshot.jpeg,
         )
-        return decodeBoxes(rows).usable(vocabulary)
+        return decodeGeminiBoxes(rows).usable(vocabulary)
     }
 
     suspend fun narrate(detections: List<Detection>): String {
@@ -96,7 +98,8 @@ class CameraGrounding(
 
     companion object {
         val LIVE_OBJECTS = listOf("pole", "bollard", "bottle", "chair", "table", "door", "person", "bag",
-            "bicycle", "vehicle", "box", "menu", "wallet", "dog", "sign", "curb")
+            "bicycle", "vehicle", "box", "menu", "wallet", "dog", "sign", "curb",
+            "sofa", "bed", "cabinet", "shelf", "television", "cat", "cup", "laptop")
 
         private val find = Regex(
             "^(?:look for|find|locate|is there|are there|can (?:you|i) see|do you see)\\s+(?:(?:a|an|the|my|any)\\s+)?(.+?)(?:\\s+(?:placed |sitting |standing )?(?:in front(?: of (?:me|us))?|ahead(?: of me)?|near me|here|in view))?$",
@@ -112,7 +115,7 @@ class CameraGrounding(
             "कीमत", "दाम", "क्या", "है", "के", "का", "मेनू",
         )
         private val BOX_SCHEMA = Json.parseToJsonElement(
-            """{"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"label":{"type":"string"},"box":{"type":"array","items":{"type":"number"}}},"required":["label","box"]}}},"required":["items"]}""",
+            """{"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"label":{"type":"string"},"box_2d":{"type":"array","items":{"type":"integer"}}},"required":["label","box_2d"]}}},"required":["items"]}""",
         ) as JsonObject
         private val INDEX_SCHEMA = Json.parseToJsonElement(
             """{"type":"object","properties":{"items":{"type":"array","items":{"type":"integer"}}},"required":["items"]}""",
@@ -124,13 +127,16 @@ class CameraGrounding(
 
         fun isMenuPriceQuestion(question: String): Boolean = price.containsMatchIn(TextNormalizer.normalize(question))
 
-        fun sightings(detections: List<Detection>): List<String> = detections.groupingBy {
+        fun sightings(detections: List<Detection>): List<String> = detections.groupBy {
             it.label to when {
                 it.box.centerX < 0.33 -> "left"
                 it.box.centerX > 0.67 -> "right"
                 else -> "middle"
             }
-        }.eachCount().entries.sortedWith(compareBy({ it.key.first }, { it.key.second })).map { (key, count) ->
+        }.entries.map { (key, group) -> Triple(key, group.size, group.maxOf { it.box.area }) }
+            // Most useful first: whatever is straight ahead, then the biggest. Ties stay stable by name.
+            .sortedWith(compareBy({ if (it.first.second == "middle") 0 else 1 }, { -it.third }, { it.first.first }))
+            .map { (key, count, _) ->
             val position = if (key.second == "middle") "near the middle" else "on the ${key.second}"
             if (count == 1) {
                 val article = if (key.first.first().lowercaseChar() in "aeiou") "an" else "a"
@@ -145,6 +151,18 @@ class CameraGrounding(
             }
         }
 
+        /** Gemini `box_2d`: [ymin, xmin, ymax, xmax] on 0..1000. */
+        fun decodeGeminiBoxes(rows: JsonArray): List<Detection> = rows.take(50).mapNotNull { row ->
+            val obj = row as? JsonObject ?: return@mapNotNull null
+            val name = (obj["label"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+            val values = (obj["box_2d"] as? JsonArray)?.takeIf { it.size == 4 } ?: return@mapNotNull null
+            val v = values.map { (it as? JsonPrimitive)?.floatOrNull ?: return@mapNotNull null }
+            if (v.any { it !in 0f..1000f }) return@mapNotNull null
+            val bounds = BoundingBox(v[1] / 1000f, v[0] / 1000f, v[3] / 1000f, v[2] / 1000f)
+            if (bounds.area <= 0f) null else Detection(name, 0f, bounds)
+        }
+
+        /** Research worker format: [left, top, right, bottom] on 0..1. */
         fun decodeBoxes(rows: JsonArray): List<Detection> = rows.take(50).mapNotNull { row ->
             val obj = row as? JsonObject ?: return@mapNotNull null
             val name = (obj["label"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null

@@ -181,9 +181,10 @@ class GlimpseAssistant(
             errandOutcome(runner.resume(ports.routeEnvironment(), ports), TaskKind.GROCERY)
         }
         AssistantRequest.CheckPayment -> if (screen.root == null) "Payment checks read your phone's screen. Open the payment on your phone and ask there." else checkPayment(screen)
-        is AssistantRequest.Look -> if (screen.isSensitive) "Close the sensitive screen before using the camera." else look(request, ports)
-        is AssistantRequest.LiveView -> if (screen.isSensitive) "Close the sensitive screen before starting Live View."
-        else when (val q = deps.entitlements.check(Feature.LIVE_SECONDS, LIVE_WINDOW_SECONDS)) {
+        // The camera never reads the screen, so a password or payment screen doesn't block it
+        // (Glimpse's own Settings, with its masked key fields, counts as sensitive).
+        is AssistantRequest.Look -> look(request, ports)
+        is AssistantRequest.LiveView -> when (val q = deps.entitlements.check(Feature.LIVE_SECONDS, LIVE_WINDOW_SECONDS)) {
             is QuotaDecision.Exhausted -> q.spoken
             is QuotaDecision.Allowed -> ports.startLive(request.question).also {
                 if (it.isBlank()) deps.entitlements.consume(Feature.LIVE_SECONDS, LIVE_WINDOW_SECONDS)
@@ -283,7 +284,8 @@ class GlimpseAssistant(
         }
         lastActivity = "check something with the camera"
         val answer = ports.look(req.kind, req.question)
-        lastMenuRead = if (req.kind == PerceptionQueryKind.MENU && answer.startsWith("The menu appears to say:")) deps.now() else null
+        // Still at the menu even when this read failed, so a price follow-up re-reads it.
+        lastMenuRead = if (req.kind == PerceptionQueryKind.MENU) deps.now() else null
         val kind = when (req.kind) {
             PerceptionQueryKind.CURRENCY -> TaskKind.CURRENCY
             PerceptionQueryKind.MEDICINE -> TaskKind.MEDICINE

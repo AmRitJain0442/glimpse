@@ -1,5 +1,8 @@
 package ai.glimpse.vision
 
+import ai.glimpse.perception.BoundingBox
+import ai.glimpse.perception.OcrLine
+import ai.glimpse.perception.OcrRows
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
@@ -9,7 +12,8 @@ import kotlin.coroutines.resume
 
 /**
  * On-device OCR (ML Kit, bundled models; no Play services, no cloud). Latin and Devanagari,
- * so Delhi bus boards in either script are read. Returns individual tokens for watchers.
+ * so Delhi bus boards in either script are read. Lines on the same printed row are joined
+ * (menu dish + price). Returns rows, or individual tokens for watchers.
  */
 class MlKitTokenReader : AutoCloseable {
     private val latin = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
@@ -22,17 +26,22 @@ class MlKitTokenReader : AutoCloseable {
         val bitmap = decodeCameraBitmap(jpeg) ?: return emptyList()
         val image = InputImage.fromBitmap(bitmap, 0)
         try {
-            return listOf(latin, devanagari).flatMap { client ->
+            val (latinRows, devanagariRows) = listOf(latin, devanagari).map { client ->
                 // Keep the bitmap alive until the ML Kit task releases it, even if the caller cancels.
                 suspendCoroutine { cont ->
                     client.process(image).addOnCompleteListener { task ->
-                        val result = if (task.isSuccessful) task.result.textBlocks.flatMap { block ->
-                            block.lines.map { it.text.trim() }.filter(String::isNotEmpty)
-                        } else emptyList()
+                        val result = if (task.isSuccessful) OcrRows.merge(task.result.textBlocks.flatMap { block ->
+                            block.lines.map { l ->
+                                OcrLine(l.text, l.confidence, l.boundingBox?.let { BoundingBox(it.left.toFloat(), it.top.toFloat(), it.right.toFloat(), it.bottom.toFloat()) })
+                            }
+                        }) else emptyList()
+                        // Opt-in only (adb shell setprop log.tag.GlimpseOcr DEBUG): printed text can be private.
+                        if (android.util.Log.isLoggable("GlimpseOcr", android.util.Log.DEBUG)) result.forEach { android.util.Log.d("GlimpseOcr", it) }
                         cont.resume(result)
                     }
                 }
-            }.distinct()
+            }
+            return OcrRows.reconcilePrices(latinRows, devanagariRows).distinct()
         } finally {
             bitmap.recycle()
         }
